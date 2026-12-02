@@ -74,6 +74,127 @@ pip install --break-system-packages platformio   # pode quebrar o Python do SO
 sudo pip install platformio                      # pior ainda
 ```
 
+### Windows
+
+Testado no Windows 10 Pro, com o projeto compartilhado com um Linux em dual
+boot. Os comandos são para o PowerShell.
+
+#### 1. Programas
+
+```powershell
+winget install --id Git.Git -e --source winget
+winget install --id Python.Python.3.12 -e --source winget
+winget install --id Microsoft.VisualStudioCode -e --source winget
+```
+
+Depois, **feche e abra o PowerShell**: um terminal que já estava aberto não
+enxerga o `PATH` novo.
+
+> ⚠️ **O `python.exe` que já vem no Windows não é um Python.** É um atalho de
+> 0 bytes em `%LOCALAPPDATA%\Microsoft\WindowsApps` que abre a Microsoft Store.
+> Por isso `python` "existe" antes de você instalar nada. Instale o do
+> python.org (o `winget` acima), e não o da Store: o da Store roda isolado,
+> com caminhos diferentes, e confunde as ferramentas que procuram o
+> executável.
+
+```powershell
+python -m pip install --user pyserial      # para o Kanri Console
+```
+
+#### 2. PlatformIO, pela extensão do VS Code
+
+No VS Code, instale a extensão **PlatformIO IDE**
+(`code --install-extension platformio.platformio-ide`) e **abra o VS Code uma
+vez**. Na primeira abertura ela baixa um Python próprio
+(`%USERPROFILE%\.platformio\python3`) e monta o PlatformIO Core num venv. Leva
+alguns minutos, e só termina quando a barra de status do VS Code parar de
+mostrar a instalação.
+
+O `pio` fica em:
+
+```
+%USERPROFILE%\.platformio\penv\Scripts\pio.exe
+```
+
+Ele **não** entra no `PATH`. O Kanri Console acha esse caminho sozinho. Para
+usar no terminal, chame pelo caminho completo, ou use o terminal integrado do
+VS Code (ícone do PlatformIO → *New Terminal*), que já vem com o `pio`
+disponível.
+
+#### 3. Driver do CP2102: a pegadinha do display braille
+
+O ESP32 DevKit deste projeto usa o chip USB-serial **CP2102**, VID:PID
+`10C4:EA60`. Instale o driver *CP210x Universal Windows Driver* do site da
+Silicon Labs. O ESP32 deve aparecer em **Gerenciador de Dispositivos → Portas
+(COM e LPT)** como *Silicon Labs CP210x USB to UART Bridge (COM3)*. O número
+da COM pode variar.
+
+> ⚠️ **Se ele aparecer em outro lugar, como um dispositivo libusb ou um
+> "Seika", sem número de COM:** o Windows associou o chip ao driver de um
+> **display braille Seika**, que usa o **mesmo VID:PID `10C4:EA60`**. O Windows
+> não tem como distinguir os dois aparelhos pelo USB. Com o driver errado,
+> **não existe porta COM**: o PlatformIO, o Kanri Console e o terminal serial
+> do navegador simplesmente não acham o ESP32, sem nenhum erro que aponte a
+> causa.
+>
+> **Correção:** Gerenciador de Dispositivos → clique com o botão direito no
+> dispositivo → *Atualizar driver* → *Procurar drivers no meu computador* →
+> *Permitir que eu escolha* → **Silicon Labs CP210x USB to UART Bridge**.
+> Depois disso ele aparece em *Portas (COM e LPT)*.
+
+#### 4. Fim de linha: `core.autocrlf=false`
+
+```powershell
+git config --local core.autocrlf false
+```
+
+O Git for Windows, por padrão, converte o fim de linha para CRLF (`\r\n`, o
+padrão do Windows) ao fazer checkout. Com o projeto compartilhado com o Linux,
+isso quebra o `start.sh` (`bash\r: not found`) e faz o `git status` acusar
+arquivos que ninguém mexeu. Com `false`, o Git grava os arquivos exatamente
+como estão no repositório.
+
+#### 5. Kanri Console: `.\start.ps1`
+
+```powershell
+.\start.ps1
+```
+
+Se o Windows recusar com *"a execução de scripts foi desabilitada neste
+sistema"*: no Windows 10 o padrão é não rodar nenhum script `.ps1`. Escolha
+uma das saídas:
+
+```powershell
+# Uma vez só, sem mudar nada no sistema:
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+```
+
+```powershell
+# Permanente, só para o seu usuário: roda scripts locais, mas exige
+# assinatura dos baixados da internet. É o que a Microsoft recomenda para
+# quem desenvolve.
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+#### 6. A porta COM é exclusiva
+
+Só um programa por vez pode abrir a COM3. Se o terminal serial do Chrome
+estiver conectado, o PlatformIO não grava e o Kanri Console espera. O painel
+**não toma** a porta: ele tenta de novo sozinho quando ela for liberada. Para
+acompanhar a serial em dois lugares ao mesmo tempo, use o log em arquivo do
+painel (`logs/serial-AAAA-MM-DD.log`), que qualquer programa pode ler:
+
+```powershell
+Get-Content logs\serial-2026-12-02.log -Wait -Encoding utf8
+```
+
+#### Testes nativos no Windows
+
+`pio test -e native` precisa de um compilador C++ para o PC (gcc/MinGW), que
+o Windows não tem. **Não é obrigatório**: o CI roda os testes em todo PR.
+`pio run -e esp32dev` funciona sem ele, porque o PlatformIO baixa o
+compilador do ESP32 sozinho.
+
 ### Preparando o clone
 
 ```bash

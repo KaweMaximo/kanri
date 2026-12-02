@@ -2,10 +2,19 @@
 
 Painel web local para acompanhar o ESP32 enquanto você desenvolve.
 
+Funciona em **Linux e Windows**. Use o script de partida da raiz, que acha
+sozinho um Python com `pyserial`:
+
 ```bash
-python3 tools/kanri-console/server.py
-# abre em http://127.0.0.1:8765
+./start.sh                  # Linux
 ```
+
+```powershell
+.\start.ps1                 # Windows
+```
+
+Os dois abrem em http://127.0.0.1:8765. Instalação no Windows (driver,
+Python, PlatformIO): ver [CONTRIBUTING](../../CONTRIBUTING.md#windows).
 
 ## O que ele mostra
 
@@ -30,8 +39,9 @@ A saída de cada comando aparece no mesmo log, ao vivo.
 
 ## O detalhe que faz funcionar: a porta é exclusiva
 
-Só **um** processo pode abrir `/dev/ttyUSB0` por vez. Se o painel ficasse
-segurando a porta, `pio run -t upload` falharia com *"could not open port"*.
+Só **um** processo pode abrir a porta serial (`/dev/ttyUSB0`, `COM3`) por vez.
+Se o painel ficasse segurando a porta, `pio run -t upload` falharia com
+*"could not open port"*.
 
 Então, ao gravar, o painel:
 
@@ -41,6 +51,51 @@ Então, ao gravar, o painel:
 
 É a mesma razão pela qual você não consegue ter o monitor serial do VS Code
 aberto e gravar ao mesmo tempo.
+
+O contrário também vale: se **outro programa** já estiver com a porta (o
+terminal serial do Chrome, por exemplo), o painel **não a toma**. Ele avisa
+uma vez e tenta de novo, com intervalo crescente, até a porta ser liberada.
+
+## Como ele acha a porta
+
+Pelo `serial.tools.list_ports`, que pergunta ao sistema operacional quais
+portas existem **sem abrir nenhuma**. Vale igual em Linux e Windows, porque
+compara o **VID:PID** do chip USB (o "RG" dele), e não o nome da porta:
+
+| Chip | VID:PID |
+|---|---|
+| CP210x (o deste projeto) | `10C4:EA60` |
+| CH340 | `1A86:7523` |
+| CH9102 | `1A86:55D4` |
+| FT232 | `0403:6001` |
+
+Se nenhum desses aparecer, vale qualquer outra porta USB. Portas **sem**
+VID ficam de fora de propósito: no Windows são as COM do Bluetooth; no
+Linux, as `/dev/ttyS*` da placa-mãe. Gravar numa delas por engano não daria
+certo, e a mensagem de erro apontaria para o lugar errado.
+
+## Log em arquivo: `logs/serial-AAAA-MM-DD.log`
+
+Cada linha que o painel recebe também é gravada em arquivo, um por dia:
+
+```
+19:43:07.756 [estado] Boot --(BootDone)--> ScanningAdapter
+19:43:07.757 [painel:cmd] > teste
+```
+
+Linhas sem rótulo vieram do ESP32. As com `[painel:...]` são do próprio painel:
+comando enviado, erro, saída do `pio`.
+
+**Por que existe:** a porta é exclusiva, mas um arquivo pode ser lido por
+quantos programas quiserem ao mesmo tempo. Você acompanha pelo navegador
+enquanto outra ferramenta (um `tail -f`, um `Get-Content -Wait`, ou uma sessão
+de IA) lê o arquivo, sem disputar a porta.
+
+A pasta `logs/` está no `.gitignore`: os logs podem conter o MAC do adaptador e
+dados do carro, e crescem todo dia.
+
+Se o disco falhar, o painel desliga só o log em arquivo, avisa uma vez e segue
+funcionando.
 
 ## Segurança
 
@@ -87,9 +142,18 @@ Sem dependência de rede: a interface não carrega nada de CDN.
 
 ## Opções
 
+Valem igual para `./start.sh` e `.\start.ps1`, que repassam tudo ao
+`server.py`:
+
 ```bash
-python3 tools/kanri-console/server.py --port 9000        # outra porta HTTP
-python3 tools/kanri-console/server.py --serial /dev/ttyUSB1
-python3 tools/kanri-console/server.py --baud 115200
-python3 tools/kanri-console/server.py --no-browser       # não abrir o navegador
+./start.sh --port 9000          # outra porta HTTP
+./start.sh --serial /dev/ttyUSB1   # Linux: força a porta
+./start.sh --baud 115200
+./start.sh --no-browser         # não abrir o navegador
+./start.sh --log-dir /tmp/kanri # logs em outra pasta
+./start.sh --no-log             # não gravar log em arquivo
+```
+
+```powershell
+.\start.ps1 --serial COM3       # Windows: força a porta
 ```

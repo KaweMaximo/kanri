@@ -43,6 +43,11 @@ __pycache__/
 venv/
 *.egg-info/
 
+# --- Logs do Kanri Console --------------------------------------------------
+# logs/serial-AAAA-MM-DD.log, gravados pelo painel. Podem conter o MAC do
+# adaptador e dados do carro, e crescem todo dia: ficam so na maquina.
+logs/
+
 # --- Binários e artefatos ---------------------------------------------------
 *.bin
 *.elf

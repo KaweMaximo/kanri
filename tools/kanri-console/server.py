@@ -6,16 +6,20 @@ maquina de estados do firmware, e botoes para gravar/reiniciar/compilar.
 
 Escuta APENAS em 127.0.0.1. Ver a nota de seguranca no README.md desta pasta.
 
+Funciona em Linux e Windows. Cada linha tambem vai para
+logs/serial-AAAA-MM-DD.log, para ser lida por outros programas enquanto o
+painel segura a porta.
+
 Uso:
+    ./start.sh        (Linux)
+    .\\start.ps1       (Windows)
     python3 tools/kanri-console/server.py
 """
 
 from __future__ import annotations
 
 import argparse
-import glob
 import json
-import os
 import queue
 import re
 import shutil
@@ -29,12 +33,15 @@ from pathlib import Path
 
 try:
     import serial  # pyserial
+    from serial.tools import list_ports
 except ImportError:
     sys.exit(
         "ERRO: pyserial nao encontrado.\n"
-        "  Ele vem com o PlatformIO. Rode com o Python do venv, por exemplo:\n"
-        "    ~/.local/share/platformio-venv/bin/python tools/kanri-console/server.py\n"
-        "  Ou instale: pip install pyserial"
+        "  Ele vem com o PlatformIO. O jeito mais simples e usar o script de\n"
+        "  partida, que procura um Python que tenha o pyserial:\n"
+        "    Linux  : ./start.sh\n"
+        "    Windows: .\\start.ps1\n"
+        "  Ou instale no Python que preferir: python -m pip install pyserial"
     )
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -103,32 +110,143 @@ def classificar(texto: str) -> str:
     return "serial"
 
 
-def achar_porta() -> str | None:
-    """Descobre a porta serial do ESP32.
+# Chips USB-serial que aparecem em placas ESP32, por (VID, PID). O VID/PID e o
+# "RG" do chip no barramento USB: e a mesma informacao em Linux e Windows, ao
+# contrario do nome da porta (/dev/ttyUSB0 de um lado, COM3 do outro).
+#
+# Cuidado com o 10C4:EA60 no Windows: e o mesmo par usado pelo display braille
+# Seika. Se o Windows associar o driver libusb do Seika ao CP2102, a porta COM
+# simplesmente nao existe e nenhuma deteccao acha nada. Ver CONTRIBUTING.md.
+CHIPS_USB_SERIAL = {
+    (0x10C4, 0xEA60): "CP210x",
+    (0x1A86, 0x7523): "CH340",
+    (0x1A86, 0x55D4): "CH9102",
+    (0x0403, 0x6001): "FT232",
+}
 
-    Prefere /dev/serial/by-id, que e estavel entre reconexoes; cai para
-    ttyUSB*/ttyACM* se nao houver.
+
+def achar_porta() -> str | None:
+    """Descobre a porta serial do ESP32, em Linux e em Windows.
+
+    Usa `serial.tools.list_ports`, que pergunta ao sistema operacional quais
+    portas existem — SEM abrir nenhuma. Isso importa: abrir a porta para
+    "testar" tomaria a COM3 de quem ja estiver com ela (o terminal do Chrome,
+    por exemplo), e a porta serial e exclusiva.
+
+    Ordem de preferencia:
+      1. um chip USB-serial conhecido de ESP32 (tabela acima);
+      2. qualquer outra porta USB (tem VID).
+    Portas sem VID ficam de fora de proposito: no Windows sao as COM do
+    Bluetooth e as seriais legadas da placa-mae; no Linux, os /dev/ttyS*.
+    Escolher uma delas por engano mandaria a gravacao para o lugar errado.
     """
-    for caminho in sorted(glob.glob("/dev/serial/by-id/*")):
-        return os.path.realpath(caminho)
-    for padrao in ("/dev/ttyUSB*", "/dev/ttyACM*"):
-        achados = sorted(glob.glob(padrao))
-        if achados:
-            return achados[0]
+    portas = sorted(list_ports.comports(), key=lambda p: p.device)
+    for p in portas:
+        if (p.vid, p.pid) in CHIPS_USB_SERIAL:
+            return p.device
+    for p in portas:
+        if p.vid is not None:
+            return p.device
     return None
+
+
+def porta_presente(porta: str | None) -> bool:
+    """Diz se a porta existe agora, sem abri-la.
+
+    `Path("COM3").exists()` e sempre False no Windows — COM3 nao e um
+    arquivo. Perguntar ao list_ports funciona nos dois sistemas.
+    """
+    if not porta:
+        return False
+    return any(p.device == porta for p in list_ports.comports())
 
 
 def achar_pio() -> str | None:
-    """Localiza o executavel do PlatformIO."""
+    """Localiza o executavel do PlatformIO.
+
+    No Linux o venv guarda executaveis em `bin/`; no Windows, em `Scripts/`
+    e com `.exe`. Os dois layouts sao procurados: assim o mesmo codigo serve
+    o dual boot sem `if sistema == ...`.
+    """
+    casa = Path.home()
     for candidato in (
         shutil.which("pio"),
         shutil.which("platformio"),
-        str(Path.home() / ".local/share/platformio-venv/bin/pio"),
-        str(Path.home() / ".platformio/penv/bin/pio"),
+        # Linux: venv dedicado (CONTRIBUTING, opcao B) e o da extensao.
+        str(casa / ".local/share/platformio-venv/bin/pio"),
+        str(casa / ".platformio/penv/bin/pio"),
+        # Windows: o venv que a extensao do VS Code cria.
+        str(casa / ".platformio/penv/Scripts/pio.exe"),
+        str(casa / ".platformio/penv/Scripts/platformio.exe"),
     ):
-        if candidato and Path(candidato).exists():
+        if candidato and Path(candidato).is_file():
             return candidato
     return None
+
+
+class RegistroSerial:
+    """Grava cada linha do painel em logs/serial-AAAA-MM-DD.log.
+
+    Por que existe: a porta serial e exclusiva. Com o painel segurando a
+    COM3, nenhum outro programa consegue le-la — mas um ARQUIVO pode ser lido
+    por quantos quiserem ao mesmo tempo. Voce acompanha pelo navegador e outra
+    ferramenta (ou uma sessao de IA) le o arquivo, sem disputar a porta.
+
+    Um arquivo por dia: o nome ja diz quando foi, e nenhum arquivo cresce sem
+    limite numa sessao longa na garagem.
+
+    Falha de disco nao derruba o painel: o log em arquivo e conveniencia, o
+    log ao vivo e o essencial. Na primeira falha o registro se desliga e
+    avisa uma vez.
+    """
+
+    def __init__(self, pasta: Path) -> None:
+        self.pasta = pasta
+        self._trava = threading.Lock()
+        self._arquivo = None
+        self._dia = ""
+        self.ativo = True
+        self.erro: str | None = None
+
+    def caminho_de_hoje(self) -> Path:
+        return self.pasta / f"serial-{time.strftime('%Y-%m-%d')}.log"
+
+    def gravar(self, tipo: str, texto: str, quando: float) -> None:
+        if not self.ativo:
+            return
+        dia = time.strftime("%Y-%m-%d", time.localtime(quando))
+        hora = time.strftime("%H:%M:%S", time.localtime(quando))
+        ms = int((quando % 1) * 1000)
+        # Linhas do firmware vao cruas; as do proprio painel (comando enviado,
+        # erro, gravacao) levam um rotulo, para nao se confundirem com o que
+        # o ESP32 disse.
+        rotulo = "" if tipo == "serial" else f"[painel:{tipo}] "
+        with self._trava:
+            try:
+                if dia != self._dia or self._arquivo is None:
+                    self._fechar()
+                    self.pasta.mkdir(parents=True, exist_ok=True)
+                    self._arquivo = open(
+                        self.pasta / f"serial-{dia}.log", "a",
+                        encoding="utf-8", newline="\n")
+                    self._dia = dia
+                for parte in texto.split("\n"):
+                    self._arquivo.write(f"{hora}.{ms:03d} {rotulo}{parte}\n")
+                # Flush a cada linha: quem le o arquivo quer ver AGORA, nao
+                # quando o buffer de 8 KB encher.
+                self._arquivo.flush()
+            except OSError as exc:
+                self.ativo = False
+                self.erro = str(exc)
+                self._fechar()
+
+    def _fechar(self) -> None:
+        if self._arquivo is not None:
+            try:
+                self._arquivo.close()
+            except OSError:
+                pass
+            self._arquivo = None
 
 
 class Hub:
@@ -138,7 +256,8 @@ class Hub:
     ja mostre o que aconteceu, em vez de uma tela em branco.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, registro: RegistroSerial | None = None) -> None:
+        self.registro = registro
         self._assinantes: list[queue.Queue] = []
         self._historico: list[dict] = []
         self._trava = threading.Lock()
@@ -181,6 +300,13 @@ class Hub:
         cat = classificar(texto) if tipo == "serial" else tipo
         evento = {"tipo": tipo, "cat": cat, "texto": texto, "t": time.time()}
         self._interpretar(tipo, texto)
+        if self.registro is not None and self.registro.ativo:
+            self.registro.gravar(tipo, texto, evento["t"])
+            if not self.registro.ativo:
+                # Chamada recursiva segura: com o registro desligado, o
+                # `if` acima nao entra de novo.
+                self.publicar(
+                    "erro", f"log em arquivo desligado: {self.registro.erro}")
         with self._trava:
             self._historico.append(evento)
             if len(self._historico) > MAX_HISTORICO:
@@ -414,10 +540,23 @@ class LeitorSerial(threading.Thread):
                         self._avisou_aberta = True
                 except Exception as exc:
                     self.conectado = False
+                    # No Windows a disputa aparece aqui, na ABERTURA, como
+                    # "Acesso negado" — o Windows recusa o segundo processo.
+                    # No Linux a abertura costuma passar e quem falha e a
+                    # leitura (ver o comentario do backoff, no __init__).
+                    # Nos dois casos o painel so recua e tenta de novo: ele
+                    # NUNCA toma a porta de quem ja esta com ela.
+                    # Dica certa para cada causa: "porta sumiu" leva a olhar o
+                    # cabo; "porta ocupada" leva a fechar o outro programa.
+                    if porta_presente(porta):
+                        dica = ("outro programa esta com a porta: o terminal "
+                                "serial do navegador, um segundo painel, ou "
+                                "`pio device monitor`")
+                    else:
+                        dica = "a porta nao existe agora: confira o cabo USB"
                     self._erro(
                         f"nao consegui abrir {porta}: {exc}\n"
-                        "  (outro processo pode estar com a porta: um segundo "
-                        "painel, ou `pio device monitor`)")
+                        f"  ({dica}. O painel tenta de novo sozinho.)")
                     self._recuar()
                     continue
 
@@ -529,7 +668,10 @@ class Handler(BaseHTTPRequestHandler):
             porta = self.leitor.porta or achar_porta()
             self._json({
                 "porta": porta,
-                "porta_existe": bool(porta and Path(porta).exists()),
+                "porta_existe": porta_presente(porta),
+                "log_arquivo": (str(self.hub.registro.caminho_de_hoje())
+                                if self.hub.registro and self.hub.registro.ativo
+                                else None),
                 "serial_aberta": self.leitor.conectado,
                 "pausado": self.leitor.pausado.is_set(),
                 "baud": self.baud,
@@ -555,11 +697,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         pio = achar_pio()
 
-        # Sem ESP32 plugado, o PlatformIO ADIVINHA a porta e escolhe
-        # /dev/ttyS0 — a serial legada da placa-mae, que normalmente nem
-        # existe. O erro que sai e "Could not open /dev/ttyS0", que aponta
-        # para o lugar errado: quem le vai procurar problema de permissao ou
-        # de driver, quando o cabo e que esta fora.
+        # Sem ESP32 plugado, o PlatformIO ADIVINHA a porta: no Linux escolhe
+        # /dev/ttyS0 (a serial legada da placa-mae), no Windows uma COM
+        # qualquer — as vezes a do Bluetooth. O erro que sai aponta para o
+        # lugar errado: quem le vai procurar problema de permissao ou de
+        # driver, quando o cabo e que esta fora.
         #
         # Recusar aqui, com o motivo certo, e mais util do que deixar a
         # ferramenta chutar.
@@ -567,8 +709,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/flash" and not porta_atual:
             self.hub.publicar(
                 "erro",
-                "nenhum ESP32 detectado: confira o cabo USB "
-                "(nao ha /dev/ttyUSB* nem /dev/ttyACM*)")
+                "nenhum ESP32 detectado: confira o cabo USB. No Windows, "
+                "confira tambem no Gerenciador de Dispositivos se ele aparece "
+                "em 'Portas (COM e LPT)' — ver CONTRIBUTING.md")
             self._json({"ok": False, "erro": "nenhuma porta serial detectada"}, 400)
             return
 
@@ -630,11 +773,16 @@ class Handler(BaseHTTPRequestHandler):
             if not texto:
                 self._json({"ok": False, "erro": "linha vazia"}, 400)
                 return
+            # Registra ANTES de enviar. O firmware responde em poucos ms —
+            # mais rapido que o write()+flush() voltar — e, registrando
+            # depois, o log mostrava a resposta antes da pergunta. Se o envio
+            # falhar, a linha de erro logo abaixo desmente o "> comando".
+            if self.leitor.ser is None:
+                self.hub.publicar("erro", f"serial fechada: nao enviei '{texto}'")
+                self._json({"ok": False})
+                return
+            self.hub.publicar("cmd", f"> {texto}")
             ok = self.leitor.enviar_linha(texto)
-            if ok:
-                self.hub.publicar("cmd", f"> {texto}")
-            else:
-                self.hub.publicar("erro", "serial fechada: nao enviei")
             self._json({"ok": ok})
         elif self.path == "/api/clear":
             self.hub.limpar()
@@ -708,9 +856,14 @@ def main() -> None:
     p.add_argument("--serial", default=None, help="porta serial (auto se omitido)")
     p.add_argument("--baud", type=int, default=115200)
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--log-dir", default=str(RAIZ / "logs"),
+                   help="pasta dos logs serial-AAAA-MM-DD.log (padrao: logs/)")
+    p.add_argument("--no-log", action="store_true",
+                   help="nao gravar o log em arquivo")
     args = p.parse_args()
 
-    hub = Hub()
+    registro = None if args.no_log else RegistroSerial(Path(args.log_dir))
+    hub = Hub(registro)
     leitor = LeitorSerial(hub, args.serial, args.baud)
     leitor.start()
 
@@ -728,6 +881,7 @@ def main() -> None:
     print(f"  projeto : {RAIZ}")
     print(f"  serial  : {args.serial or achar_porta() or 'nao detectada'}")
     print(f"  pio     : {achar_pio() or 'NAO ENCONTRADO'}")
+    print(f"  log     : {registro.caminho_de_hoje() if registro else 'desligado'}")
     print("  (Ctrl+C para sair)")
 
     if not args.no_browser:
