@@ -72,6 +72,10 @@ constexpr Entrada kTabela[] = {
     {"reiniciar",  CommandAction::Restart,       false, false, false},
     {"dtc",        CommandAction::ReadDtc,       false, false, false},
     {"falhas",     CommandAction::ReadDtc,       false, false, false},
+    {"lab",        CommandAction::LabMode,       false, false, false},
+    {"laboratorio", CommandAction::LabMode,      false, false, false},
+    {"normal",     CommandAction::NormalMode,    false, false, false},
+    {"carro",      CommandAction::NormalMode,    false, false, false},
     {"nome",       CommandAction::SetName,       true,  false, false},
     {"name",       CommandAction::SetName,       true,  false, false},
     {"mac",        CommandAction::SetMac,        true,  false, false},
@@ -317,6 +321,8 @@ bool apply_command(const ParsedCommand& command, KanriSettings& settings) {
     case CommandAction::LedBlink:
     case CommandAction::DigitWrite:
     case CommandAction::ReadDtc:
+    case CommandAction::LabMode:
+    case CommandAction::NormalMode:
       return false;
   }
   return false;
@@ -349,6 +355,8 @@ const char* to_string(CommandAction action) {
     case CommandAction::LedBar:        return "LedBar";
     case CommandAction::LedBlink:      return "LedBlink";
     case CommandAction::DigitWrite:    return "DigitWrite";
+    case CommandAction::LabMode:       return "LabMode";
+    case CommandAction::NormalMode:    return "NormalMode";
   }
   return "Unknown";
 }
@@ -386,6 +394,10 @@ const char* const* help_lines() {
       "  scan               forca uma nova varredura",
       "  reiniciar          reinicia o ESP32",
       "  dtc                le os codigos de falha da ECU",
+      "laboratorio (o PC no lugar do carro):",
+      "  lab                vira adaptador \"Kanri\" e espera o PC (sai sozinho",
+      "                     depois de 30 min sem PC conectado)",
+      "  normal             volta a ler o carro",
       "mostrador de 7 segmentos:",
       "  teste              autoteste: acende segmento por segmento",
       "  seg <texto>        escreve e SEGURA a tela (ex.: seg 13.8, seg 8--)",

@@ -40,6 +40,7 @@
 #include "kanri_obd/pid_decoder.h"
 #include "kanri_obd/dtc.h"
 #include "kanri_obd/pid_support.h"
+#include "kanri_obd/lab_session.h"
 #include <cstring>
 
 #include "kanri_core/button.h"
@@ -216,6 +217,11 @@ PainelCompartilhado g_painel;
 constexpr std::uint32_t kPainelPeriodoMs = 20;
 kanri::hal::NvsConfigStore g_config_store;
 kanri::hal::BtSerialTransport g_transport("Kanri");
+// Comando `lab`: o PC no lugar do carro. Ver kanri_obd/lab_session.h.
+kanri::obd::LabSession g_lab;
+// A ultima tentativa no laboratorio falhou por falta de PC (e nao por falta
+// de resposta da ECU). So nesse caso vale reconectar sem esperar o backoff.
+bool g_lab_esperando_pc = false;
 kanri::hal::GpioLed g_led(kLedPin, kLedAtivoBaixo);
 kanri::obd::ObdClient g_obd(g_transport, g_clock);
 kanri::obd::PidSupport g_suporte;
@@ -619,6 +625,13 @@ void imprimir_status() {
   Serial.printf("  adaptador   : nome=\"%s\" mac=\"%s\" pin=\"%s\"\n",
                 g_settings.adapter_name, g_settings.adapter_mac,
                 g_settings.adapter_pin);
+  if (g_lab.active()) {
+    Serial.printf("  modo        : LABORATORIO (PC no lugar do carro; sai sozinho "
+                  "em %u min sem PC)\n",
+                  static_cast<unsigned>(g_lab.idle_remaining_ms(g_clock.now_ms()) / 60000U));
+  } else {
+    Serial.println(F("  modo        : carro"));
+  }
   Serial.printf("  intervalo   : %u ms\n",
                 static_cast<unsigned>(g_settings.poll_interval_ms));
   Serial.printf("  timeout     : %u ms\n",
@@ -629,6 +642,52 @@ void imprimir_status() {
                 static_cast<unsigned>(g_telemetry.frames_ok),
                 static_cast<unsigned>(g_obd.rejected_count()));
   Serial.println(F("  (digite 'ajuda' para ver os comandos)"));
+}
+
+/// Recomeca o ciclo procurar -> conectar, a partir de qualquer estado de
+/// operacao. Usado quando o papel do radio muda: a conexao antiga caiu junto.
+void recomecar_conexao() {
+  if (g_state != kanri::core::AppState::Degraded) {
+    dispatch(kanri::core::AppEvent::AdapterLost);
+  }
+  dispatch(kanri::core::AppEvent::RetryTimerExpired);
+}
+
+/// `lab`: o ESP32 vira adaptador "Kanri" e espera o PC.
+void entrar_no_laboratorio() {
+  if (g_state == kanri::core::AppState::Fault) {
+    Serial.println(F("[lab] recusado: firmware em Fault (sem mostrador)"));
+    return;
+  }
+  const bool ja_estava = g_lab.active();
+  g_lab.enter(g_clock.now_ms());
+  if (ja_estava) {
+    Serial.println(F("[lab] ja no laboratorio: prazo de 30 min renovado"));
+    return;
+  }
+  Serial.println(F("[lab] trocando o Bluetooth para ESCRAVO..."));
+  if (!sem_watchdog([&] { return g_transport.set_role(false); })) {
+    // Falhar fechado: sem radio no papel de escravo, volta ao carro.
+    Serial.println(F("[lab] FALHA ao reiniciar o Bluetooth; voltando ao carro"));
+    g_lab.exit();
+    sem_watchdog([&] { return g_transport.set_role(true); });
+    recomecar_conexao();
+    return;
+  }
+  Serial.println(F("[lab] pronto: visivel como \"Kanri\". No PC: parear \"Kanri\""));
+  Serial.println(F("[lab]   (se pedir PIN: 1234) e abrir a porta COM de SAIDA dele."));
+  Serial.println(F("[lab]   A configuracao do carro nao mudou; 'normal' volta a ela."));
+  recomecar_conexao();
+}
+
+/// Sai do laboratorio: radio volta a mestre e o alvo volta a ser o carro.
+void voltar_ao_carro(const char* motivo) {
+  Serial.printf("[lab] saindo (%s): Bluetooth volta a MESTRE, alvo = carro\n",
+                motivo);
+  if (!sem_watchdog([&] { return g_transport.set_role(true); })) {
+    Serial.println(F("[lab] FALHA ao reiniciar o Bluetooth"));
+  }
+  recomecar_conexao();
 }
 
 void executar(const kanri::config::ParsedCommand& cmd) {
@@ -884,6 +943,17 @@ void executar(const kanri::config::ParsedCommand& cmd) {
       Serial.printf("[7seg] mostrando \"%s\"\n", cmd.text);
       return;
     }
+    case CommandAction::LabMode:
+      entrar_no_laboratorio();
+      return;
+    case CommandAction::NormalMode:
+      if (!g_lab.active()) {
+        Serial.println(F("[lab] ja esta no modo carro"));
+        return;
+      }
+      g_lab.exit();
+      voltar_ao_carro("comando 'normal'");
+      return;
     case CommandAction::Restart:
       Serial.println(F("[cfg] reiniciando..."));
       Serial.flush();
@@ -913,6 +983,27 @@ void executar(const kanri::config::ParsedCommand& cmd) {
                            g_settings.adapter_pin);
   } else {
     Serial.println(F("[cfg] valor recusado — veja 'ajuda'"));
+  }
+}
+
+/// Mantem o laboratorio vivo enquanto o PC esta conectado, sai dele no prazo,
+/// e relata o resultado de pareamentos. Nao bloqueia.
+void atualizar_laboratorio() {
+  const std::uint32_t agora = g_clock.now_ms();
+  if (g_lab.active() && g_transport.is_connected()) g_lab.touch(agora);
+  if (g_lab.consume_idle_expiry(agora)) {
+    voltar_ao_carro("30 min sem PC conectado");
+  }
+  switch (g_transport.take_auth_result()) {
+    case kanri::hal::BtSerialTransport::AuthResult::Ok:
+      Serial.println(F("[bt] pareamento concluido"));
+      break;
+    case kanri::hal::BtSerialTransport::AuthResult::Failed:
+      Serial.println(F("[bt] pareamento FALHOU (cancelado, PIN errado ou "
+                       "o outro lado desistiu)"));
+      break;
+    case kanri::hal::BtSerialTransport::AuthResult::None:
+      break;
   }
 }
 
@@ -1352,6 +1443,12 @@ void loop() {
       // adaptador respondia a -80/-90 dBm, no limite da deteccao, e a
       // varredura do ESP32 nao o encontrava. A conexao direta funciona
       // porque nao depende de captar o anuncio no intervalo certo.
+      // Laboratorio: nao ha o que procurar. O PC e que vem ate nos.
+      if (g_lab.active()) {
+        Serial.println(F("[lab] esperando o PC abrir a porta do \"Kanri\""));
+        dispatch(kanri::core::AppEvent::AdapterFound);
+        break;
+      }
       if (g_transport.has_target_mac()) {
         Serial.printf("[bt] MAC configurado (%s) — conectando direto\n",
                       g_settings.adapter_mac);
@@ -1389,10 +1486,16 @@ void loop() {
 
     case kanri::core::AppState::ConnectingAdapter: {
       const std::uint32_t t0 = g_clock.now_ms();
+      // No laboratorio isto so CONFERE se o PC ja abriu a porta: a biblioteca
+      // devolve "fechado" na hora quando ainda nao ha ninguem (medido: 0 ms),
+      // entao nada bloqueia. Quem chegar depois e pego pelo atalho no
+      // Degraded, que confere a conexao a cada volta do laco.
       const bool conectou = sem_watchdog([&] {
+        if (g_lab.active()) return g_transport.wait_for_client(5000);
         return g_transport.has_target_mac() ? g_transport.connect_by_mac()
                                             : g_transport.connect();
       });
+      g_lab_esperando_pc = g_lab.active() && !conectou;
       Serial.printf("[bt] tentativa de conexao levou %u ms\n",
                     static_cast<unsigned>(
                         kanri::core::elapsed_ms(g_clock.now_ms(), t0)));
@@ -1450,7 +1553,17 @@ void loop() {
       // `while(1)`, nenhuma tentativa em rajada. Degradacao graciosa.
       const std::uint32_t waited =
           kanri::core::elapsed_ms(g_clock.now_ms(), g_degraded_since_ms);
-      if (waited >= g_retry_delay_ms) {
+      // No laboratorio, o PC pode abrir a porta a qualquer momento — a pilha
+      // aceita sozinha. Sem este atalho, ele esperaria o backoff (ate 30 s)
+      // com o PC ja conectado.
+      //
+      // SO quando a ultima falha foi "PC ainda nao chegou". Se a falha foi
+      // adiante (ECU sem resposta), o PC continua conectado e o atalho
+      // dispararia de novo na hora: reinicio do ELM a cada 4 s, sem backoff.
+      // Aconteceu no primeiro teste (02/12/2026).
+      const bool pc_chegou = g_lab.active() && g_lab_esperando_pc &&
+                             g_transport.is_connected();
+      if (waited >= g_retry_delay_ms || pc_chegou) {
         dispatch(kanri::core::AppEvent::RetryTimerExpired);
       }
       break;
@@ -1470,6 +1583,7 @@ void loop() {
   }
 
   ler_console();
+  atualizar_laboratorio();
   heartbeat_if_due();
   atualizar_led();
   // Publica o estado para a task do painel. O laco nao toca no mostrador:

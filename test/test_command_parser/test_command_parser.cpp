@@ -221,7 +221,8 @@ void test_padroes_restaura_tudo(void) {
 
 void test_comandos_de_acao_nao_mexem_na_configuracao(void) {
   KanriSettings s = default_settings();
-  for (const char* c : {"status", "scan", "save", "load", "help", "reiniciar"}) {
+  for (const char* c : {"status", "scan", "save", "load", "help", "reiniciar",
+                        "lab", "normal"}) {
     TEST_ASSERT_FALSE(apply_command(p(c), s));
   }
   TEST_ASSERT_EQUAL_STRING("OBDII", s.adapter_name);
@@ -383,6 +384,7 @@ void test_to_string_cobre_tudo(void) {
       CommandAction::SegAuto, CommandAction::PotStatus, CommandAction::LightStatus,
       CommandAction::GpioWrite, CommandAction::LedBar,
       CommandAction::LedBlink, CommandAction::DigitWrite,
+      CommandAction::LabMode, CommandAction::NormalMode,
   };
   for (const CommandAction a : acoes) {
     TEST_ASSERT_NOT_NULL(kanri::config::to_string(a));
@@ -519,8 +521,39 @@ void test_gpio_tolera_espacos_extras(void) {
   TEST_ASSERT_EQUAL_UINT32(0, cmd.number2);
 }
 
+// `lab` e `normal` trocam entre o laboratorio e o carro (ver
+// kanri_obd/lab_session.h). Sao acoes, nao ajustes: nada vai para a flash.
+void test_lab_e_normal_sao_reconhecidos(void) {
+  for (const char* linha : {"lab", "LAB", "laboratorio", "  lab  "}) {
+    const ParsedCommand cmd = parse_command(linha, std::strlen(linha));
+    TEST_ASSERT_TRUE_MESSAGE(cmd.ok(), linha);
+    assert_acao(CommandAction::LabMode, cmd);
+  }
+  for (const char* linha : {"normal", "carro", "Normal"}) {
+    const ParsedCommand cmd = parse_command(linha, std::strlen(linha));
+    TEST_ASSERT_TRUE_MESSAGE(cmd.ok(), linha);
+    assert_acao(CommandAction::NormalMode, cmd);
+  }
+  TEST_ASSERT_EQUAL_STRING("LabMode", kanri::config::to_string(CommandAction::LabMode));
+  TEST_ASSERT_EQUAL_STRING("NormalMode",
+                           kanri::config::to_string(CommandAction::NormalMode));
+}
+
+// O ponto central do laboratorio: ele NAO toca na configuracao do carro. O
+// MAC e o nome do ELM327 continuam os mesmos, e voltar e so sair do modo.
+void test_lab_e_normal_nao_alteram_a_configuracao(void) {
+  KanriSettings s = default_settings();
+  std::memcpy(s.adapter_mac, "00:10:CC:4F:36:03", 18);
+  const KanriSettings antes = s;
+  TEST_ASSERT_FALSE(apply_command(p("lab"), s));
+  TEST_ASSERT_FALSE(apply_command(p("normal"), s));
+  TEST_ASSERT_EQUAL_INT(0, std::memcmp(&antes, &s, sizeof(s)));
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_lab_e_normal_sao_reconhecidos);
+  RUN_TEST(test_lab_e_normal_nao_alteram_a_configuracao);
   RUN_TEST(test_set_e_opcional);
   RUN_TEST(test_espacos_extras_sao_ignorados);
   RUN_TEST(test_terminadores_de_terminal_sao_ignorados);
