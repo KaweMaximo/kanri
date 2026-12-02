@@ -171,7 +171,11 @@ pio device monitor          # 115200 baud
 ### 5. Ou use o painel
 
 ```bash
-./start.sh                  # abre http://127.0.0.1:8765
+./start.sh                  # Linux   — abre http://127.0.0.1:8765
+```
+
+```powershell
+.\start.ps1                 # Windows — idem
 ```
 
 Um painel web local que mostra o **estado do firmware ao vivo** (lido dos logs
@@ -179,6 +183,8 @@ da máquina de estados), o log serial com carimbo de tempo, e botões para
 gravar, reiniciar, compilar e rodar os testes — sem decorar comando nenhum.
 
 Ele escuta **apenas em `127.0.0.1`**, porque executa comandos na sua máquina.
+Cada linha da serial também vai para `logs/serial-AAAA-MM-DD.log`, que outros
+programas podem ler enquanto o painel segura a porta.
 Detalhes em [`tools/kanri-console/`](tools/kanri-console/).
 
 ### Atalhos úteis
@@ -214,7 +220,7 @@ kanri/
 │   ├── helpers/            # dublês (FakeClock, FakeTransport, …)
 │   └── test_*/             # 6 suítes, 125 casos
 │
-├── start.sh                # sobe o painel de desenvolvimento
+├── start.sh / start.ps1    # sobe o painel de desenvolvimento (Linux / Windows)
 ├── tools/
 │   └── kanri-console/      # painel web local (estado, logs, gravar, reiniciar)
 │

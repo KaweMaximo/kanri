@@ -248,7 +248,7 @@ jobs:
 
           MUDOU_CODIGO=$(git diff --name-only "$BASE" "$HEAD" \
                           -- 'lib/**' 'src/**' 'test/**' 'tools/**' \
-                             'platformio.ini' 'start.sh' \
+                             'platformio.ini' 'start.sh' 'start.ps1' \
                              '.github/workflows/**' | wc -l)
           MUDOU_CHANGELOG=$(git diff --name-only "$BASE" "$HEAD" \
                           -- 'CHANGELOG.md' | wc -l)

@@ -7,6 +7,38 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+- **Kanri Console agora funciona no Windows**, e não só no Linux. Antes, ele
+  procurava o ESP32 em `/dev/ttyUSB*`, caminho que não existe no Windows, e
+  nunca achava a `COM3`.
+  - A porta é achada pelo `serial.tools.list_ports`, que lista as portas
+    **sem abrir nenhuma** e reconhece o chip pelo VID:PID (CP210x, CH340,
+    CH9102, FT232). Portas sem VID (COM do Bluetooth, `/dev/ttyS*`) ficam de
+    fora, para a gravação não ir para o lugar errado.
+  - O indicador "porta existe" mostrava sempre *não* no Windows, porque
+    `COM3` não é um arquivo. Agora a pergunta vai ao `list_ports`.
+  - O `pio` também é procurado em `.platformio\penv\Scripts\pio.exe`, onde a
+    extensão do VS Code o instala no Windows.
+  - O erro de porta distingue **porta ocupada** (feche o outro programa) de
+    **porta inexistente** (confira o cabo). Antes, sugeria sempre a primeira
+    causa.
+
+### Adicionado
+- **`start.ps1`**, o equivalente do `start.sh` para o Windows. Procura um
+  Python com `pyserial`, pula o atalho falso da Microsoft Store e repassa os
+  argumentos ao painel.
+- **Log em arquivo no Kanri Console:** `logs/serial-AAAA-MM-DD.log`, uma linha
+  por evento e um arquivo por dia. A porta serial é exclusiva, mas um arquivo
+  pode ser lido por vários programas ao mesmo tempo. Assim dá para acompanhar
+  pelo navegador enquanto outra ferramenta lê o arquivo. `logs/` está no
+  `.gitignore`. Opções novas: `--log-dir` e `--no-log`.
+- **Seção Windows no CONTRIBUTING:** instalação com `winget`, PlatformIO pela
+  extensão do VS Code, `core.autocrlf=false` para o dual boot, política de
+  execução do PowerShell, e a pegadinha do **driver do display braille
+  Seika**, que usa o mesmo VID:PID `10C4:EA60` do CP2102 e faz a porta COM
+  sumir sem nenhum erro.
+- O job de CI `CHANGELOG atualizado` passa a cobrir também o `start.ps1`.
+
 ### Adicionado
 - **Sensor de luz (fotorresistor) no GPIO 34**, com auto-dimming do mostrador.
   LDR + resistor de 10 kΩ, comando `luz` para conferir.

@@ -9,7 +9,7 @@ vai para o ESP32.
 
 ## Por que não é um Artifact / site publicado
 
-O painel precisa **abrir a porta serial** (`/dev/ttyUSB0`) e **executar
+O painel precisa **abrir a porta serial** (`/dev/ttyUSB0` no Linux, `COM3` no Windows) e **executar
 comandos** (`pio run -t upload`). Uma página publicada roda no navegador, em
 sandbox, sem acesso a nenhuma das duas coisas.
 
