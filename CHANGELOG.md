@@ -32,6 +32,10 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   pode ser lido por vários programas ao mesmo tempo. Assim dá para acompanhar
   pelo navegador enquanto outra ferramenta lê o arquivo. `logs/` está no
   `.gitignore`. Opções novas: `--log-dir` e `--no-log`.
+
+  O comando enviado (`> teste`) é registrado **antes** de ir para a serial.
+  O firmware responde em poucos milissegundos, e, registrado depois, o
+  arquivo mostrava a resposta antes da pergunta.
 - **Seção Windows no CONTRIBUTING:** instalação com `winget`, PlatformIO pela
   extensão do VS Code, `core.autocrlf=false` para o dual boot, política de
   execução do PowerShell, e a pegadinha do **driver do display braille

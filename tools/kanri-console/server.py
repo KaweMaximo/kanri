@@ -773,11 +773,16 @@ class Handler(BaseHTTPRequestHandler):
             if not texto:
                 self._json({"ok": False, "erro": "linha vazia"}, 400)
                 return
+            # Registra ANTES de enviar. O firmware responde em poucos ms —
+            # mais rapido que o write()+flush() voltar — e, registrando
+            # depois, o log mostrava a resposta antes da pergunta. Se o envio
+            # falhar, a linha de erro logo abaixo desmente o "> comando".
+            if self.leitor.ser is None:
+                self.hub.publicar("erro", f"serial fechada: nao enviei '{texto}'")
+                self._json({"ok": False})
+                return
+            self.hub.publicar("cmd", f"> {texto}")
             ok = self.leitor.enviar_linha(texto)
-            if ok:
-                self.hub.publicar("cmd", f"> {texto}")
-            else:
-                self.hub.publicar("erro", "serial fechada: nao enviei")
             self._json({"ok": ok})
         elif self.path == "/api/clear":
             self.hub.limpar()
