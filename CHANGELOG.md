@@ -7,6 +7,16 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+- **Kanri Console no Windows: sem traceback quando uma aba do navegador
+  fecha ou recarrega.** Cada aba mantém uma conexão aberta para receber o log
+  ao vivo; ao fechar a aba, o servidor imprimia um traceback inteiro
+  (`ConnectionAbortedError` / `ConnectionResetError`, WinError 10053/10054). Era
+  inofensivo, mas parecia defeito. O código só esperava os nomes de erro do
+  Linux. Agora trata a família inteira (`ConnectionError`), inclusive quando a
+  conexão cai dentro da biblioteca HTTP, antes do nosso código rodar. Qualquer
+  outro erro continua aparecendo.
+
 ### Adicionado
 - **O Kanri Console mostra quando o ESP32 está no laboratório.** O card
   "Estado do firmware" ganhou a linha **Modo** ("carro" ou "laboratório
