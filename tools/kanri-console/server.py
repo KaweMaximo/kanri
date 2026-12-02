@@ -651,6 +651,23 @@ def rodar_comando(hub: Hub, leitor: LeitorSerial, argv: list[str],
             hub.publicar("info", "porta serial devolvida ao painel")
 
 
+class ServidorPainel(ThreadingHTTPServer):
+    """ThreadingHTTPServer que nao faz alarde quando o navegador vai embora.
+
+    Uma aba que fecha antes de terminar o pedido derruba a conexao num ponto
+    onde o nosso codigo nem roda — dentro da biblioteca HTTP —, e o padrao do
+    Python e imprimir o traceback inteiro. E rotina, nao defeito.
+
+    So ConnectionError e silenciado. Qualquer outro erro continua aparecendo:
+    esconder erro de verdade seria pior que um aviso feio.
+    """
+
+    def handle_error(self, request, client_address) -> None:
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     hub: Hub
@@ -866,7 +883,11 @@ class Handler(BaseHTTPRequestHandler):
                     if time.time() - ultimo_ping > 15:
                         self._chunk(": ping\n\n")
                         ultimo_ping = time.time()
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
+            # Aba fechada ou recarregada no meio do stream. ConnectionError e
+            # a familia inteira: BrokenPipe (Linux), Reset e Aborted (Windows,
+            # WinError 10054 e 10053). Listar so os do Linux deixava o
+            # Windows imprimir um traceback a cada aba fechada.
             pass
         finally:
             self.hub.cancelar(q)
@@ -896,7 +917,7 @@ def main() -> None:
     # 127.0.0.1 de proposito: este painel EXECUTA COMANDOS (gravar firmware,
     # compilar). Expor na rede sem autenticacao deixaria qualquer um no mesmo
     # Wi-Fi gravar firmware no seu ESP32. Ver README.md desta pasta.
-    servidor = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    servidor = ServidorPainel(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
 
     print(f"Kanri Console  ->  {url}")
