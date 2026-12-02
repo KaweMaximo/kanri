@@ -26,9 +26,38 @@ BtSerialTransport::BtSerialTransport(const char* nome_local)
 
 bool BtSerialTransport::begin() {
   if (iniciado_) return true;
-  // true = modo MESTRE. O ESP32 procura e conecta; o ELM327 e o escravo.
-  iniciado_ = bt_.begin(nome_local_, true);
+  // mestre_ = true no boot: o ESP32 procura e conecta; o ELM327 e o escravo.
+  // No laboratorio, set_role(false) inverte isso.
+  iniciado_ = bt_.begin(nome_local_, mestre_);
+  if (iniciado_) {
+    bt_.onAuthComplete([this](boolean sucesso) {
+      auth_result_.store(static_cast<std::uint8_t>(
+          sucesso ? AuthResult::Ok : AuthResult::Failed));
+    });
+  }
   return iniciado_;
+}
+
+bool BtSerialTransport::set_role(bool mestre) {
+  if (varrendo_) scan_stop();
+  if (iniciado_) {
+    bt_.disconnect();
+    // end() desliga a pilha inteira: o papel (mestre/escravo) so e escolhido
+    // no begin(), entao nao ha como trocar sem reiniciar o radio.
+    bt_.end();
+    iniciado_ = false;
+  }
+  mestre_ = mestre;
+  return begin();
+}
+
+bool BtSerialTransport::wait_for_client(std::uint32_t timeout_ms) {
+  if (!iniciado_ || mestre_) return false;
+  return bt_.connected(static_cast<int>(timeout_ms));
+}
+
+BtSerialTransport::AuthResult BtSerialTransport::take_auth_result() {
+  return static_cast<AuthResult>(auth_result_.exchange(0));
 }
 
 void BtSerialTransport::set_target(const char* nome, const char* mac,

@@ -7,6 +7,42 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+- **Modo laboratório: comandos `lab` e `normal`.** Com `lab`, o ESP32 deixa
+  de procurar o carro e passa a se apresentar como um adaptador Bluetooth
+  chamado "Kanri", esperando um **PC** abrir a porta serial. O PC faz o papel
+  do ELM327 e da ECU. Assim dá para desenvolver e estudar a leitura sem o
+  carro por perto, sem ligar a ignição e sem gastar a bateria. `normal` (ou
+  `carro`) volta ao carro.
+
+  **Por que o ESP32 vira escravo no laboratório.** No carro, ele é mestre:
+  quem chama é ele. Tentamos o mesmo com o PC em 02/12/2026, e não fechou de
+  dois jeitos medidos:
+  - quando o ESP32 chama o PC, o Windows pergunta "Permitir?" a uma pessoa, e
+    o clique chega depois dos 10 s de espera do ESP32 (`authentication
+    failed, status:9`);
+  - quando o PC chama o ESP32-mestre, ele o encontra, mas desiste: um mestre
+    não oferece porta serial para quem liga para ele.
+
+  Como escravo, ele é um adaptador comum, e o Windows pareia do jeito padrão.
+  Depois de aberto, o canal serial é simétrico: o firmware manda `ATZ`,
+  `010C`... do mesmo jeito.
+
+  **A configuração do carro não muda.** Não é preciso trocar o MAC do
+  adaptador. Nada vai para a flash, e sair do laboratório é voltar ao que já
+  estava gravado.
+
+  **Sai sozinho depois de 30 min sem o PC conectado.** O aparelho fica no
+  OBD2, cujo pino 16 é energizado mesmo com o carro desligado, então ele
+  quase nunca reinicia. Um laboratório esquecido ficaria esperando um PC para
+  sempre, sem ler o carro e puxando da bateria. Com o PC conectado, o prazo é
+  renovado. A lógica é pura e testada (`kanri_obd/lab_session.h`), inclusive
+  com o `millis()` dando a volta no contador.
+
+  **A segurança não muda:** o modo troca só quem está do outro lado do rádio,
+  e todo pedido continua passando por `safety.h`. `status` mostra o modo
+  atual, e o log avisa quando um pareamento dá certo ou falha.
+
 ### Corrigido
 - **Kanri Console agora funciona no Windows**, e não só no Linux. Antes, ele
   procurava o ESP32 em `/dev/ttyUSB*`, caminho que não existe no Windows, e

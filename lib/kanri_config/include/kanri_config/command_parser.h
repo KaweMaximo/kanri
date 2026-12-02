@@ -68,6 +68,9 @@ enum class CommandAction : std::uint8_t {
   LedBar,         ///< Define a barra de LEDs: `leds 22,21,19`.
   LedBlink,       ///< Liga/desliga o piscar da barra.
   DigitWrite,     ///< Aciona um digito sobrando do MAX7219: `dig 4 255`.
+  // No fim da lista de proposito: os valores anteriores nao mudam.
+  LabMode,        ///< Laboratorio: o PC no lugar do carro (kanri_obd/lab_session.h).
+  NormalMode,     ///< Sai do laboratorio e volta a ler o carro.
 };
 
 /// Por que a linha nao pode ser executada.

@@ -20,6 +20,9 @@
 
 #include <BluetoothSerial.h>
 
+#include <atomic>
+#include <cstdint>
+
 #include "kanri_obd/adapter_matcher.h"
 #include "kanri_obd/i_transport.h"
 
@@ -78,6 +81,36 @@ class BtSerialTransport final : public obd::ITransport {
   /// em toda tentativa.
   bool connect_by_mac();
 
+  // --- Laboratorio local -------------------------------------------------
+  //
+  //  QUANDO entrar e sair e logica pura, em kanri_obd/lab_session.h. Aqui so
+  //  o que fala com o radio.
+
+  /// Reinicia a pilha Bluetooth no papel pedido.
+  ///
+  ///   mestre  = carro: o ESP32 chama o ELM327;
+  ///   escravo = laboratorio: o ESP32 se apresenta como adaptador "Kanri" e
+  ///             espera o PC abrir a porta serial.
+  ///
+  /// Derruba qualquer conexao em curso. @return false se a pilha nao subiu.
+  bool set_role(bool mestre);
+  bool is_master() const { return mestre_; }
+
+  /// Escravo: o PC ja abriu a porta? Espera ate `timeout_ms`, mas na pratica
+  /// volta na hora quando nao ha ninguem: a biblioteca comeca com o sinal de
+  /// "fechado" ligado, e a espera termina nele (medido: 0 ms). Mesmo assim,
+  /// chamar por dentro de sem_watchdog(), porque com um cliente chegando ela
+  /// PODE esperar.
+  bool wait_for_client(std::uint32_t timeout_ms);
+
+  /// Resultado do ultimo pareamento, consumido uma vez.
+  ///
+  /// O aviso chega pela task do Bluetooth; imprimir de la embaralharia o log
+  /// serial com o do loop (armadilha registrada no CLAUDE.md). Entao o
+  /// callback so anota, e o loop pergunta.
+  enum class AuthResult : std::uint8_t { None = 0, Ok, Failed };
+  AuthResult take_auth_result();
+
   // --- ITransport --------------------------------------------------------
   bool connect() override;
   void disconnect() override;
@@ -90,6 +123,7 @@ class BtSerialTransport final : public obd::ITransport {
   BluetoothSerial bt_;
   const char* nome_local_;
   bool iniciado_ = false;
+  bool mestre_ = true;
 
   char alvo_nome_[obd::kMaxDeviceNameLen] = {};
   char alvo_mac_[obd::kMaxDeviceMacLen] = {};
@@ -102,6 +136,10 @@ class BtSerialTransport final : public obd::ITransport {
   // scan_stop(), quando nao ha mais callbacks em voo.
   volatile std::size_t quantos_ = 0;
   bool varrendo_ = false;
+
+  // Escrito pela task do Bluetooth, lido e zerado pelo loop. atomic porque
+  // aqui, ao contrario de `quantos_`, as duas pontas rodam ao mesmo tempo.
+  std::atomic<std::uint8_t> auth_result_{0};
 };
 
 }  // namespace kanri::hal
