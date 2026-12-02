@@ -1034,11 +1034,16 @@ void heartbeat_if_due() {
     return;
   }
   g_last_heartbeat_ms = agora;
-  Serial.printf("[hb] %s ok=%u rej=%u up=%us\n",
+  // O modo vai na batida, e nao so nas linhas [lab]: quem abre o painel no
+  // meio da sessao precisa saber, em ate 3 s, se os numeros vem do carro ou
+  // do PC. Confundir os dois e o erro que este campo existe para impedir.
+  // No FIM da linha de proposito: quem le so os campos antigos nao quebra.
+  Serial.printf("[hb] %s ok=%u rej=%u up=%us modo=%s\n",
                 kanri::core::to_string(g_state),
                 static_cast<unsigned>(g_telemetry.frames_ok),
                 static_cast<unsigned>(g_obd.rejected_count()),
-                static_cast<unsigned>(agora / 1000U));
+                static_cast<unsigned>(agora / 1000U),
+                g_lab.active() ? "lab" : "carro");
 }
 
 // ---------------------------------------------------------------------------

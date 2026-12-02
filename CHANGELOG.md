@@ -8,6 +8,19 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Adicionado
+- **O Kanri Console mostra quando o ESP32 está no laboratório.** O card
+  "Estado do firmware" ganhou a linha **Modo** ("carro" ou "laboratório
+  (PC)"). No laboratório, a moldura fica tracejada em violeta, e uma faixa
+  avisa "dados do PC, não do carro". Em `Polling`, o subtítulo deixa de
+  dizer "lendo o carro", o que seria falso no laboratório.
+
+  O modo vai na batida do firmware (`[hb] ... modo=lab`), e não só nas linhas
+  `[lab]`: quem abre o painel no meio da sessão sabe em até 3 s se os números
+  vêm do carro ou do PC. As linhas `[lab] pronto` / `[lab] saindo` fazem a
+  troca aparecer na hora, e um boot do ESP32 volta o painel para "carro",
+  porque o laboratório vive só na RAM. O campo `modo=` fica no fim da linha,
+  então o painel continua lendo firmware antigo, que não o manda.
+
 - **Modo laboratório: comandos `lab` e `normal`.** Com `lab`, o ESP32 deixa
   de procurar o carro e passa a se apresentar como um adaptador Bluetooth
   chamado "Kanri", esperando um **PC** abrir a porta serial. O PC faz o papel

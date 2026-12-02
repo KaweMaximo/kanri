@@ -54,8 +54,14 @@ RE_RETRY = re.compile(r"\[retry\]\s+tentativa\s+(\d+),\s+proxima em\s+(\d+)\s*ms
 RE_VERSAO = re.compile(r"Kanri v(\S+)")
 # "[obd] 0C = 992.0 rpm" — uma leitura decodificada saindo do firmware.
 RE_MEDIDA = re.compile(r"\[obd\]\s+([0-9A-Fa-f]{2})\s+=\s+(-?[\d.]+)\s*(\S*)")
-# "[hb] Polling ok=123 rej=4 up=87s" — a batida periodica do firmware.
-RE_HB = re.compile(r"\[hb\]\s+(\S+)\s+ok=(\d+)\s+rej=(\d+)\s+up=(\d+)s")
+# "[hb] Polling ok=123 rej=4 up=87s modo=lab" — a batida periodica do
+# firmware. O `modo=` e opcional: firmware anterior ao modo laboratorio nao
+# o manda, e o painel continua lendo o resto.
+RE_HB = re.compile(
+    r"\[hb\]\s+(\S+)\s+ok=(\d+)\s+rej=(\d+)\s+up=(\d+)s(?:\s+modo=(\w+))?")
+# Trocas de modo, para o painel mudar na hora em vez de esperar a batida.
+RE_LAB_ENTROU = re.compile(r"\[lab\]\s+pronto")
+RE_LAB_SAIU = re.compile(r"\[lab\]\s+saindo")
 # "[dtc] gravado: P0301" / "[dtc] gravado: nenhum" / "[dtc] total: 2 codigo(s)"
 RE_DTC = re.compile(r"\[dtc\]\s+(\w+):\s+(.+)")
 
@@ -267,6 +273,9 @@ class Hub:
         self.tentativa = 0
         self.proximo_retry_ms = 0
         self.versao_fw = "—"
+        # "carro" ou "lab". No laboratorio os numeros vem do PC, nao do
+        # carro — o painel precisa deixar isso impossivel de nao ver.
+        self.modo_fw = "—"
         # Telemetria: valor atual e serie historica de cada PID.
         self.medidas: dict[str, dict] = {}
         self.series: dict[str, list] = {}
@@ -381,6 +390,14 @@ class Hub:
             self.rejeitados = int(m.group(3))
             self.uptime_s = int(m.group(4))
             self.ultimo_hb = time.time()
+            if m.group(5):
+                self.modo_fw = m.group(5)
+            return
+        if RE_LAB_ENTROU.search(texto):
+            self.modo_fw = "lab"
+            return
+        if RE_LAB_SAIU.search(texto):
+            self.modo_fw = "carro"
             return
         m = RE_ESTADO.search(texto)
         if m:
@@ -407,6 +424,10 @@ class Hub:
         m = RE_VERSAO.search(texto)
         if m:
             self.versao_fw = m.group(1)
+            # Boot: o laboratorio vive so na RAM, entao reiniciar sempre
+            # volta ao carro. Sem isto, o painel mostraria "lab" ate a
+            # proxima batida, depois de um reset.
+            self.modo_fw = "carro"
             return
         m = RE_MEDIDA.search(texto)
         if m:
@@ -680,6 +701,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tentativa": self.hub.tentativa,
                 "proximo_retry_ms": self.hub.proximo_retry_ms,
                 "versao_fw": self.hub.versao_fw,
+                "modo_fw": self.hub.modo_fw,
                 "frames_ok": self.hub.frames_ok,
                 "rejeitados": self.hub.rejeitados,
                 "uptime_s": self.hub.uptime_s,

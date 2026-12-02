@@ -131,8 +131,12 @@ tailwind.config = {
                                  border-slate-200 dark:border-base-600">
         <div id="estadoTxt" class="font-mono text-lg font-bold tracking-tight transition-colors duration-500">—</div>
         <div id="estadoSub" class="text-[11px] mt-1 text-slate-500 dark:text-slate-400">aguardando</div>
+        <!-- Só aparece no laboratório: os números vêm do PC, não do carro. -->
+        <div id="labFaixa" class="hidden mt-2.5 rounded-md px-2 py-1 text-[11px] font-bold tracking-wide
+                                  bg-accent/15 text-accent">LABORATÓRIO · dados do PC, não do carro</div>
       </div>
       <dl class="mt-2.5 text-[12.5px]">
+        <div class="kv"><dt>Modo</dt><dd id="kvModo">—</dd></div>
         <div class="kv"><dt>Último evento</dt><dd id="kvEvento">—</dd></div>
         <div class="kv"><dt>Versão</dt><dd id="kvVersao">—</dd></div>
         <div class="kv"><dt>Tentativa</dt><dd id="kvTentativa">—</dd></div>
@@ -466,11 +470,21 @@ async function status() {
     $('hdProjeto').textContent = (s.projeto || '').split('/').slice(-1)[0];
 
     const e = s.estado_fw || '—';
-    const [bc, tc, sub] = ESTADO_COR[e] || ['border-slate-200 dark:border-base-600','text-slate-400','aguardando'];
+    const lab = s.modo_fw === 'lab';
+    let [bc, tc, sub] = ESTADO_COR[e] || ['border-slate-200 dark:border-base-600','text-slate-400','aguardando'];
+    /* No laboratório a moldura fica tracejada na cor de destaque, e o texto
+       não pode dizer "lendo o carro": quem responde é o PC. */
+    if (lab) {
+      bc = 'border-accent border-dashed';
+      if (e === 'Polling') sub = 'operando: lendo o PC (laboratório)';
+    }
     $('estadoBox').className = 'rounded-lg border-2 px-4 py-5 text-center transition-all duration-500 ' + bc;
     $('estadoTxt').className = 'font-mono text-xl font-bold tracking-tight transition-colors duration-500 ' + tc;
     $('estadoTxt').textContent = e;
     $('estadoSub').textContent = sub;
+    $('labFaixa').classList.toggle('hidden', !lab);
+    $('kvModo').textContent = lab ? 'laboratório (PC)' : s.modo_fw === 'carro' ? 'carro' : '—';
+    $('kvModo').className = lab ? 'text-accent font-bold' : '';
 
     $('kvEvento').textContent    = s.ultimo_evento || '—';
     $('kvVersao').textContent    = s.versao_fw || '—';
