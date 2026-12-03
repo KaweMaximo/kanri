@@ -418,23 +418,30 @@ std::uint8_t g_falhas_seguidas = 0;
 /// Os blocos sao encadeados: o ultimo bit de cada um diz se vale perguntar o
 /// proximo. Parar quando ele esta desligado economiza consultas em toda
 /// partida.
-void descobrir_pids() {
-  g_suporte.reset();
+/// Consulta um bloco do mapa pelo ObdClient. E a "porta" que a descoberta
+/// (logica pura, em pid_support.h) usa para falar com o carro.
+bool consultar_bloco_de_suporte(void* /*ctx*/, std::uint8_t base,
+                                std::uint8_t* out, std::uint8_t& len) {
+  const auto frame = g_obd.read_pid(0x01, base);
+  if (!frame.ok()) {
+    Serial.printf("[obd] mapa de suporte %02X indisponivel: %s\n", base,
+                  kanri::obd::to_string(frame.status));
+    return false;
+  }
+  // Copia ate o limite; uma resposta maior chega com o tamanho real (cortado
+  // no limite) e e recusada por apply_block, em vez de parecer valida.
+  len = frame.length < kanri::obd::kSupportQueryCap
+            ? frame.length
+            : kanri::obd::kSupportQueryCap;
+  for (std::uint8_t i = 0; i < len; ++i) out[i] = frame.data[i];
+  return true;
+}
 
-  std::uint8_t base = kanri::obd::kSupportPid0;
-  while (base != 0) {
-    const auto frame = g_obd.read_pid(0x01, base);
-    if (!frame.ok()) {
-      Serial.printf("[obd] mapa de suporte %02X indisponivel: %s\n", base,
-                    kanri::obd::to_string(frame.status));
-      break;
-    }
-    if (!g_suporte.apply_block(base, frame.data, frame.length)) {
-      Serial.printf("[obd] mapa de suporte %02X malformado\n", base);
-      break;
-    }
-    if (!g_suporte.has_next_block(base)) break;
-    base = kanri::obd::next_support_pid(base);
+void descobrir_pids() {
+  const kanri::obd::DiscoveryOutcome r =
+      kanri::obd::discover_support(g_suporte, consultar_bloco_de_suporte, nullptr);
+  if (r.stop == kanri::obd::DiscoveryStop::Malformed) {
+    Serial.printf("[obd] mapa de suporte %02X malformado\n", r.last_base);
   }
 
   if (!g_suporte.any_block_applied()) {
@@ -604,7 +611,11 @@ void ler_e_mostrar_dtcs() {
       continue;
     }
     if (lista.count == 0) {
-      Serial.printf("[dtc] %s: nenhum\n", rotulo);
+      // "nenhum" vem SEMPRE primeiro: o painel reconhece a linha por ele. O
+      // complemento so diz de onde veio — NO DATA pode ser "nao ha" ou "nao
+      // implemento este modo", e as duas coisas dao no mesmo: nada a mostrar.
+      Serial.printf("[dtc] %s: nenhum%s\n", rotulo,
+                    g_obd.last_dtc_no_data() ? " (a ECU respondeu NO DATA)" : "");
       continue;
     }
     for (std::uint8_t i = 0; i < lista.count; ++i) {

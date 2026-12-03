@@ -100,4 +100,50 @@ constexpr bool is_support_pid(std::uint8_t pid) {
   return pid == kSupportPid0 || pid == kSupportPid20 || pid == kSupportPid40;
 }
 
+// ---------------------------------------------------------------------------
+//  Descoberta: o laco que consulta o mapa bloco a bloco
+// ---------------------------------------------------------------------------
+//  Este laco morava no main.cpp, sem teste, e nunca rodou: ele comecava em
+//  `base = 0x00` e repetia `while (base != 0)`. O ZERO fazia dois papeis —
+//  o primeiro bloco (PID 0x00) e o "acabou" que next_support_pid() devolve —
+//  e o laco saia antes da primeira volta. O firmware seguia com o catalogo
+//  inteiro, sem saber o que o carro tem. Achado na primeira captura real
+//  (02/12/2026): nenhum `[audit] -> 0100` no log.
+//
+//  Agora o laco mora aqui, e o teste exige que a PRIMEIRA consulta seja 0x00.
+
+/// Como a descoberta terminou.
+enum class DiscoveryStop : std::uint8_t {
+  Complete,     ///< Todos os blocos anunciados foram lidos.
+  QueryFailed,  ///< A consulta de `last_base` falhou (sem resposta, NO DATA).
+  Malformed,    ///< A resposta de `last_base` veio com tamanho errado.
+};
+
+struct DiscoveryOutcome {
+  DiscoveryStop stop = DiscoveryStop::Complete;
+  std::uint8_t last_base = kSupportPid0;  ///< O ultimo bloco consultado.
+  std::uint8_t blocks = 0;                ///< Quantos blocos foram aplicados.
+};
+
+/// Maior payload que a consulta pode entregar. So 4 bytes sao validos; o
+/// resto existe para uma resposta comprida demais chegar ate apply_block() e
+/// ser recusada la, em vez de cortada aqui e parecer valida.
+constexpr std::uint8_t kSupportQueryCap = 8;
+
+/// Consulta um bloco do mapa (Modo 01, PID `base`).
+///
+/// Copia o payload em `out` (ate kSupportQueryCap bytes) e o tamanho em
+/// `len`. Devolve false se nao houve resposta valida. Ponteiro de funcao com
+/// contexto, e nao std::function: nada de alocacao no firmware.
+using SupportQuery = bool (*)(void* ctx, std::uint8_t base, std::uint8_t* out,
+                              std::uint8_t& len);
+
+/// Esquece o mapa antigo e consulta 0x00, 0x20, 0x40 — so os anunciados.
+///
+/// Para no primeiro bloco que falhar; os anteriores continuam valendo.
+/// Faz no maximo tres consultas, mesmo que a ECU anuncie "tem mais" sempre:
+/// nenhum laco sem limite.
+DiscoveryOutcome discover_support(PidSupport& support, SupportQuery query,
+                                  void* ctx);
+
 }  // namespace kanri::obd

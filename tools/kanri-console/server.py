@@ -490,7 +490,10 @@ class Hub:
                 self.dtc_lido_em = time.time()
                 return
             self.dtc_erros.pop(tipo, None)
-            if conteudo == "nenhum":
+            # "nenhum" pode vir com complemento: "nenhum (a ECU respondeu NO
+            # DATA)". Por igualdade exata, o complemento viraria um CODIGO
+            # falso na lista — exatamente o erro que a mudanca quis evitar.
+            if conteudo == "nenhum" or conteudo.startswith("nenhum "):
                 self.dtcs[tipo] = []
             elif conteudo.startswith("nao consegui ler"):
                 self.dtcs.pop(tipo, None)
