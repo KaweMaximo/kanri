@@ -44,6 +44,19 @@ LedPattern pattern_for(AppState state) {
   return {0, 0, kAlwaysOff, 0};
 }
 
+LedPattern pattern_for(AppState state, bool lab) {
+  if (lab) {
+    // "Tum-tum": o heartbeat do carro e UMA batida a cada 2 s; no
+    // laboratorio sao DUAS. Mesmo ciclo de 2 s, para o olho comparar direto.
+    if (state == AppState::Polling) return {60, 140, 2, 1740};
+    // Esperando o PC: duas piscadas longas e pausa. O "degradado" do carro e
+    // um pisca simetrico e continuo; este tem grupo e pausa, e se distingue
+    // dos estados de conexao (piscadas curtas de 80 ms) pela duracao.
+    if (state == AppState::Degraded) return {500, 250, 2, 1300};
+  }
+  return pattern_for(state);
+}
+
 bool led_should_be_on(const LedPattern& pattern, std::uint32_t elapsed_ms) {
   if (pattern.pulse_count == kAlwaysOff) return false;
   if (pattern.pulse_count == kAlwaysOn) return true;
@@ -64,6 +77,10 @@ bool led_should_be_on(const LedPattern& pattern, std::uint32_t elapsed_ms) {
 
 bool led_should_be_on(AppState state, std::uint32_t elapsed_ms) {
   return led_should_be_on(pattern_for(state), elapsed_ms);
+}
+
+bool led_should_be_on(AppState state, bool lab, std::uint32_t elapsed_ms) {
+  return led_should_be_on(pattern_for(state, lab), elapsed_ms);
 }
 
 std::uint32_t pattern_cycle_ms(const LedPattern& pattern) {
