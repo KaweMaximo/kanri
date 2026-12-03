@@ -7,6 +7,18 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+- **Os gráficos do Kanri Console não exageram mais variações pequenas.** Cada
+  gráfico ajustava a escala ao mínimo e ao máximo do que desenhava. Na
+  marcha lenta real do Lancer (02/12/2026), a rotação oscilando ±8 rpm
+  ocupava a altura inteira e parecia um motor falhando, e a borboleta,
+  alternando entre dois degraus de 0,39%, virava uma onda quadrada. Agora
+  cada grandeza tem uma **faixa mínima de escala** (1.000 rpm, 20 °C, 2 V,
+  20%, 20 km/h…). O que varia menos que isso aparece como a linha quase reta
+  que é, e uma acelerada de verdade continua ocupando o gráfico todo.
+  Grandezas que nunca são negativas apoiam a faixa no zero, em vez de
+  desenhar valores abaixo dele.
+
 ### Modificado
 - **Kanri Console redesenhado.** Tema escuro de instrumento automotivo, com
   identidade própria do Kanri e cor só com significado (verde operando, âmbar
