@@ -40,6 +40,7 @@
 #include "kanri_obd/pid_decoder.h"
 #include "kanri_obd/dtc.h"
 #include "kanri_obd/pid_support.h"
+#include "kanri_obd/poll_rotation.h"
 #include "kanri_obd/lab_session.h"
 #include <cstring>
 
@@ -406,7 +407,9 @@ constexpr struct {
 };
 constexpr std::size_t kRodizioLen = sizeof(kRodizio) / sizeof(kRodizio[0]);
 
-std::size_t g_rodizio_idx = 0;
+// A rotacao (indice 0 do rodizio) entra em toda segunda leitura; os outros se
+// revezam nas vagas. Ver kanri_obd/poll_rotation.h para o porque.
+kanri::obd::PriorityRotation g_rodizio(kRodizioLen, 0);
 std::uint32_t g_last_poll_ms = 0;
 std::uint8_t g_falhas_seguidas = 0;
 
@@ -482,17 +485,12 @@ void ler_um_pid() {
   }
   g_last_poll_ms = agora;
 
-  // Avanca ate um PID que valha a pena pedir. O limite de voltas evita laco
-  // infinito caso a ECU nao suporte nenhum do rodizio.
-  std::size_t tentativas = 0;
-  while (tentativas < kRodizioLen && !vale_pedir(kRodizio[g_rodizio_idx].pid)) {
-    g_rodizio_idx = (g_rodizio_idx + 1) % kRodizioLen;
-    ++tentativas;
-  }
-  if (tentativas >= kRodizioLen) return;  // nenhum PID do rodizio e suportado
-
-  const auto& alvo = kRodizio[g_rodizio_idx];
-  g_rodizio_idx = (g_rodizio_idx + 1) % kRodizioLen;
+  // O proximo PID: a rotacao a cada duas leituras, os outros em rodizio, e
+  // nunca um que a ECU nao declarou. -1 = nenhum do rodizio e suportado.
+  const int i = g_rodizio.next(
+      [](void*, std::size_t k) { return vale_pedir(kRodizio[k].pid); }, nullptr);
+  if (i < 0) return;
+  const auto& alvo = kRodizio[static_cast<std::size_t>(i)];
 
   const auto frame = g_obd.read_pid(alvo.mode, alvo.pid);
   if (!frame.ok()) {
@@ -1062,18 +1060,18 @@ void heartbeat_if_due() {
 //  A task do painel — roda no nucleo 0, independente do OBD
 // ---------------------------------------------------------------------------
 
-/// Um suavizador por medida: cada grandeza tem historico proprio, senao
+/// Um interpolador por medida: cada grandeza tem historico proprio, senao
 /// trocar de medida no botao arrastaria o valor da anterior.
-kanri::display::ValueSmoother* suavizador_da_medida(std::size_t idx) {
-  static kanri::display::ValueSmoother* tabela[kanri::display::kSegMeasureMax] = {};
-  static bool pronto = false;
-  if (!pronto) {
-    for (std::size_t i = 0; i < kanri::display::kSegMeasureCount; ++i) {
-      tabela[i] = new kanri::display::ValueSmoother(
-          kanri::display::kSegMeasures[i].span);
-    }
-    pronto = true;
-  }
+///
+/// Vetor estatico, e nao `new`: a versao anterior alocava no heap, contra a
+/// regra do projeto (sem alocacao dinamica no firmware).
+struct RampaDaMedida {
+  kanri::display::SampleInterpolator rampa;
+  std::uint32_t ultima_leitura_ms = 0;  ///< Para saber quando CHEGOU leitura nova.
+};
+
+RampaDaMedida& rampa_da_medida(std::size_t idx) {
+  static RampaDaMedida tabela[kanri::display::kSegMeasureMax];
   if (idx >= kanri::display::kSegMeasureCount) idx = 0;
   return tabela[idx];
 }
@@ -1284,7 +1282,7 @@ void painel_desenhar() {
   // 3) Telemetria. Fora de operacao normal nao ha medida em que confiar.
   if (!kanri::core::is_operational(copia.estado)) {
     for (std::size_t i = 0; i < kanri::display::kSegMeasureCount; ++i) {
-      suavizador_da_medida(i)->reset();
+      rampa_da_medida(i).rampa.reset();
     }
     kanri::display::SegFrame vazio;
     std::strncpy(vazio.text, kanri::display::kSegNoValue, sizeof(vazio.text) - 1);
@@ -1300,18 +1298,24 @@ void painel_desenhar() {
   // deslizaria a partir do valor ANTIGO, mostrando por alguns quadros uma
   // medida que o carro nunca teve.
   if (!v.valid) {
-    suavizador_da_medida(idx)->reset();
+    rampa_da_medida(idx).rampa.reset();
     kanri::display::SegFrame vazio;
     std::strncpy(vazio.text, kanri::display::kSegNoValue, sizeof(vazio.text) - 1);
     g_seg.render(vazio);
     return;
   }
 
-  // AQUI mora o fim do "robotico": o rodizio entrega uma medida por segundo,
-  // e nos andamos ate ela a 50 Hz em vez de saltar de uma vez.
+  // AQUI mora o fim do "robotico": cada leitura nova vira o fim de uma rampa,
+  // e o visor anda por ela a 50 Hz. Leitura nova = carimbo de tempo novo (o
+  // valor pode repetir, ex. motor parado, e mesmo assim ser leitura nova).
+  RampaDaMedida& r = rampa_da_medida(idx);
+  if (!r.rampa.started() || v.updated_at_ms != r.ultima_leitura_ms) {
+    r.rampa.sample(v.value, v.updated_at_ms);
+    r.ultima_leitura_ms = v.updated_at_ms;
+  }
   kanri::core::TelemetrySnapshot suave = copia.telemetria;
   (suave.*(kanri::display::kSegMeasures[idx].field)).value =
-      suavizador_da_medida(idx)->update(v.value);
+      r.rampa.value_at(millis());
 
   const kanri::display::SegFrame frame =
       kanri::display::build_seg_frame(suave, idx, millis());

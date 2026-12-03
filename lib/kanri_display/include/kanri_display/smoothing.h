@@ -64,6 +64,56 @@ class ValueSmoother {
   bool iniciado_ = false;
 };
 
+// ---------------------------------------------------------------------------
+//  SampleInterpolator: a rampa entre duas leituras reais
+// ---------------------------------------------------------------------------
+//  O ValueSmoother acima resolve o tremor, mas tem um "salto": mudanca maior
+//  que 10% da faixa vai direto. Na rotacao (faixa de 8.000), qualquer coisa
+//  acima de 800 rpm entre duas leituras saltava. Numa acelerada, com leitura
+//  a cada ~1 s, era salto sempre — o "pulo drastico" visto no laboratorio.
+//
+//  Este interpolador nao salta. Quando chega uma leitura nova, ele traca uma
+//  RETA do valor que esta na tela ate ela, com a duracao do intervalo que
+//  vem separando as leituras. O visor anda por essa reta a cada quadro; quando
+//  a proxima leitura chega, ele esta chegando ao alvo e emenda a proxima reta.
+//
+//  O preco e um atraso de UMA leitura (com o rodizio novo, ~130 ms na
+//  rotacao). O que nao acontece: mostrar um numero que o carro nao teve. O
+//  valor desenhado esta sempre ENTRE o que estava na tela e a leitura real
+//  mais nova — nunca alem dela, nunca extrapolado.
+
+/// A rampa mais curta e a mais longa. Abaixo de 40 ms seria um salto com
+/// outro nome; acima de 600 ms, uma leitura atrasada viraria uma rampa lenta
+/// demais para o visor parecer vivo.
+constexpr std::uint32_t kMinRampMs = 40;
+constexpr std::uint32_t kMaxRampMs = 600;
+
+class SampleInterpolator {
+ public:
+  /// Chegou uma leitura real, medida em `t_ms`.
+  ///
+  /// Leituras nao finitas (NaN, infinito) sao ignoradas: lixo nao entra na
+  /// rampa. A primeira leitura vale inteira, sem rampa a partir do zero.
+  void sample(float valor, std::uint32_t t_ms);
+
+  /// O valor a desenhar em `agora_ms`. Antes de qualquer leitura, 0.
+  float value_at(std::uint32_t agora_ms) const;
+
+  /// Esquece tudo: a proxima leitura vale inteira. Chamar quando a medida
+  /// fica invalida, para a volta nao rampar a partir de um valor velho.
+  void reset();
+
+  bool started() const { return iniciado_; }
+
+ private:
+  float de_ = 0.0F;
+  float para_ = 0.0F;
+  std::uint32_t inicio_ms_ = 0;
+  std::uint32_t duracao_ms_ = 0;
+  std::uint32_t ultima_ms_ = 0;
+  bool iniciado_ = false;
+};
+
 /// Caminha um passo de `atual` para `alvo`, de um em um.
 ///
 /// Existe separada para o brilho, onde o valor e inteiro e pequeno (0..15 no

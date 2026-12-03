@@ -383,7 +383,7 @@ const char* const* help_lines() {
       "  nome <texto>       nome Bluetooth do adaptador (ex.: OBDII)",
       "  mac <AA:BB:..>     fixa o MAC; sem valor, limpa",
       "  pin <numero>       PIN de pareamento (ex.: 1234)",
-      "  intervalo <ms>     entre leituras de PID (50-5000)",
+      "  intervalo <ms>     folga entre leituras de PID (10-5000)",
       "  timeout <ms>       espera por resposta (200-10000)",
       "  brilho <0-100>     brilho do display",
       "  unidades <metrico|imperial>",

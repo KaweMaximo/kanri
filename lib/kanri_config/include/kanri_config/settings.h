@@ -27,7 +27,13 @@
 namespace kanri::config {
 
 // --- Faixas aceitaveis (fonte unica da verdade) --------------------------
-constexpr std::uint16_t kMinPollIntervalMs = 50;    ///< Abaixo disso o ELM327 nao acompanha.
+/// Folga minima entre uma resposta e o proximo pedido.
+///
+/// O firmware ja espera o '>' do ELM327 antes de mandar o proximo pedido — e
+/// isso que impede atropelar o adaptador. A folga so da respiro ao laco. Era
+/// 50 ms (e o padrao, 200): medido no Lancer em 02/12/2026, o ELM327 responde
+/// em ~63 ms, entao 200 ms de folga deixavam o barramento parado 2/3 do tempo.
+constexpr std::uint16_t kMinPollIntervalMs = 10;
 constexpr std::uint16_t kMaxPollIntervalMs = 5000;
 constexpr std::uint16_t kMinElmTimeoutMs = 200;
 constexpr std::uint16_t kMaxElmTimeoutMs = 10000;

@@ -13,6 +13,9 @@
 
 #include <unity.h>
 
+#include <cstdint>
+#include <limits>
+
 #include "kanri_display/smoothing.h"
 
 using kanri::display::step_toward;
@@ -190,6 +193,122 @@ void test_rampa_atravessa_a_escala_em_poucos_quadros(void) {
   TEST_ASSERT_LESS_OR_EQUAL_INT(15, quadros);
 }
 
+// ---------------------------------------------------------------------------
+//  SampleInterpolator: a rampa entre duas leituras reais
+// ---------------------------------------------------------------------------
+//  O que se quer: a rotacao SUBIR no visor, e nao pular. O que nao pode:
+//  mostrar um numero que o carro nao teve.
+
+using kanri::display::kMaxRampMs;
+using kanri::display::kMinRampMs;
+using kanri::display::SampleInterpolator;
+
+void test_interp_primeira_leitura_vale_inteira(void) {
+  SampleInterpolator s;
+  TEST_ASSERT_FALSE(s.started());
+  TEST_ASSERT_EQUAL_FLOAT(0.0F, s.value_at(0));
+  s.sample(88.0F, 1000);
+  TEST_ASSERT_TRUE(s.started());
+  TEST_ASSERT_EQUAL_FLOAT(88.0F, s.value_at(1000));
+  TEST_ASSERT_EQUAL_FLOAT(88.0F, s.value_at(5000));
+}
+
+// A ACELERADA: de 950 para 2.300 rpm, com leituras a cada 130 ms. No meio
+// do intervalo, o visor mostra o meio do caminho — nao 950 parado, nem 2.300
+// de uma vez.
+void test_interp_acelerada_sobe_em_rampa(void) {
+  SampleInterpolator s;
+  s.sample(950.0F, 0);
+  s.sample(950.0F, 130);
+  s.sample(2300.0F, 260);
+  TEST_ASSERT_EQUAL_FLOAT(950.0F, s.value_at(260));
+  TEST_ASSERT_FLOAT_WITHIN(1.0F, 1625.0F, s.value_at(325));  // metade
+  TEST_ASSERT_EQUAL_FLOAT(2300.0F, s.value_at(390));         // chegou
+  TEST_ASSERT_EQUAL_FLOAT(2300.0F, s.value_at(900));         // e fica
+}
+
+// Leitura nova chegou ANTES de a rampa acabar: a proxima rampa parte de onde
+// a tela esta. Sem degrau na emenda.
+void test_interp_emenda_sem_degrau(void) {
+  SampleInterpolator s;
+  s.sample(1000.0F, 0);
+  s.sample(1000.0F, 200);
+  s.sample(2000.0F, 400);              // rampa de 200 ms ate 2000
+  const float na_tela = s.value_at(500);  // metade: 1500
+  s.sample(3000.0F, 500);              // chegou cedo
+  TEST_ASSERT_FLOAT_WITHIN(0.5F, na_tela, s.value_at(500));
+  TEST_ASSERT_FLOAT_WITHIN(1.0F, 1500.0F, na_tela);
+}
+
+// A duracao da rampa acompanha o ritmo das leituras, dentro dos limites.
+void test_interp_duracao_tem_limites(void) {
+  SampleInterpolator rapida;
+  rapida.sample(0.0F, 0);
+  rapida.sample(100.0F, 5);  // 5 ms depois: rampa minima
+  TEST_ASSERT_FLOAT_WITHIN(0.5F, 50.0F, rapida.value_at(5 + kMinRampMs / 2));
+
+  SampleInterpolator lenta;
+  lenta.sample(0.0F, 0);
+  lenta.sample(100.0F, 10000);  // 10 s depois: rampa maxima
+  TEST_ASSERT_EQUAL_FLOAT(100.0F, lenta.value_at(10000 + kMaxRampMs));
+}
+
+// Lixo nao entra na rampa.
+void test_interp_ignora_valor_nao_finito(void) {
+  SampleInterpolator s;
+  s.sample(std::numeric_limits<float>::quiet_NaN(), 0);  // antes de qualquer leitura
+  TEST_ASSERT_FALSE(s.started());
+  s.sample(50.0F, 0);
+  s.sample(std::numeric_limits<float>::infinity(), 100);
+  TEST_ASSERT_EQUAL_FLOAT(50.0F, s.value_at(1000));
+}
+
+// reset: a proxima leitura vale inteira, sem rampar a partir do valor velho.
+void test_interp_reset_esquece_o_valor_velho(void) {
+  SampleInterpolator s;
+  s.sample(3000.0F, 0);
+  s.reset();
+  TEST_ASSERT_FALSE(s.started());
+  s.sample(900.0F, 5000);
+  TEST_ASSERT_EQUAL_FLOAT(900.0F, s.value_at(5000));
+}
+
+// O millis() do ESP32 da a volta a cada ~49,7 dias: a rampa tem de continuar.
+void test_interp_sobrevive_ao_millis_envolvendo(void) {
+  SampleInterpolator s;
+  const std::uint32_t quase = 0xFFFFFFFFU - 99U;
+  s.sample(1000.0F, quase - 100U);
+  s.sample(2000.0F, quase);              // rampa de 100 ms, atravessa o zero
+  TEST_ASSERT_FLOAT_WITHIN(1.0F, 1500.0F, s.value_at(quase + 50U));
+  TEST_ASSERT_EQUAL_FLOAT(2000.0F, s.value_at(quase + 150U));
+}
+
+// INVARIANTE: com qualquer sequencia de leituras e qualquer instante, o valor
+// desenhado fica ENTRE o menor e o maior valor real ja lido. A rampa nunca
+// inventa um numero alem das medidas.
+void test_interp_nunca_sai_da_faixa_das_leituras(void) {
+  std::uint32_t semente = 0x4B11;
+  for (int rodada = 0; rodada < 200; ++rodada) {
+    SampleInterpolator s;
+    float minimo = 1e30F, maximo = -1e30F;
+    std::uint32_t t = semente;
+    for (int k = 0; k < 30; ++k) {
+      semente = semente * 1103515245U + 12345U;
+      const float v = static_cast<float>((semente >> 8) % 8000U);
+      semente = semente * 1103515245U + 12345U;
+      t += (semente >> 16) % 700U;
+      s.sample(v, t);
+      if (v < minimo) minimo = v;
+      if (v > maximo) maximo = v;
+      for (std::uint32_t dt = 0; dt < 700; dt += 37) {
+        const float na_tela = s.value_at(t + dt);
+        TEST_ASSERT_TRUE(na_tela >= minimo - 0.01F);
+        TEST_ASSERT_TRUE(na_tela <= maximo + 0.01F);
+      }
+    }
+  }
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
 
@@ -210,5 +329,13 @@ int main(int, char**) {
   RUN_TEST(test_rampa_anda_um_passo_por_quadro);
   RUN_TEST(test_rampa_chega_e_para);
   RUN_TEST(test_rampa_atravessa_a_escala_em_poucos_quadros);
+  RUN_TEST(test_interp_primeira_leitura_vale_inteira);
+  RUN_TEST(test_interp_acelerada_sobe_em_rampa);
+  RUN_TEST(test_interp_emenda_sem_degrau);
+  RUN_TEST(test_interp_duracao_tem_limites);
+  RUN_TEST(test_interp_ignora_valor_nao_finito);
+  RUN_TEST(test_interp_reset_esquece_o_valor_velho);
+  RUN_TEST(test_interp_sobrevive_ao_millis_envolvendo);
+  RUN_TEST(test_interp_nunca_sai_da_faixa_das_leituras);
   return UNITY_END();
 }
