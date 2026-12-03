@@ -125,6 +125,8 @@ nav{display:flex;gap:4px;margin-left:12px}
 .con-item .quad{width:30px;height:30px;border-radius:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
+.campo{height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--borda2);background:var(--bg);color:var(--txt);font:inherit;font-size:14px}
+.campo:focus{outline:2px solid var(--lab-forte);outline-offset:-1px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:10px;background:#141c25;border:1px solid var(--borda2);box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:50}
 
 @media (max-width:760px){.pagina{padding:16px}.rpm{font-size:48px}nav{margin-left:0}}
@@ -168,6 +170,33 @@ nav{display:flex;gap:4px;margin-left:12px}
   <button class="btn btn-sm" data-enviar="normal" style="border-color:var(--lab-forte);background:transparent;color:#e9dcff;font-weight:600">
     <svg class="ic" data-i="car"></svg>Voltar ao carro</button>
 </div>
+
+<!-- Emulador: so no laboratorio. E o PC fazendo o papel do ELM327 + ECU. -->
+<section class="card oculto" id="cardEmu" aria-label="Emulador de ELM327" style="border-radius:16px;border-color:#3a2a5c;padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px">
+    <span class="disp" style="display:inline-flex;align-items:center;gap:8px;font-size:17px;font-weight:600"><svg class="ic" style="width:18px;height:18px;color:var(--lab)" data-i="cpu"></svg>Emulador de ELM327</span>
+    <span class="pilula" id="emuEstado"><span class="ponto"></span><span>parado</span></span>
+    <span class="sub" id="emuDesc" style="flex:1 1 300px"></span>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px">
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--txt2)">Porta (saída do "Kanri")
+      <select id="emuPorta" class="campo"></select></label>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--txt2)">Cenário
+      <select id="emuCenario" class="campo"></select></label>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--txt2)">Latência por resposta (ms)
+      <input id="emuLatencia" class="campo mono" type="number" min="5" max="2000" step="1" value="63" style="width:120px"></label>
+    <button class="btn btn-p" id="emuIniciar"><svg class="ic" data-i="play"></svg>Iniciar</button>
+    <button class="btn" id="emuRecomecar"><svg class="ic" data-i="restart"></svg>Recomeçar cenário</button>
+    <button class="btn" id="emuParar"><svg class="ic" data-i="xcircle"></svg>Parar</button>
+  </div>
+  <div class="linha" style="gap:12px">
+    <div class="con-item" style="flex:1 1 160px"><div style="display:flex;flex-direction:column;gap:1px"><span style="font-size:12px;color:var(--txt2)">Pedidos OBD/s</span><span class="mono" style="font-size:18px;font-weight:700" id="emuTaxa">—</span></div></div>
+    <div class="con-item" style="flex:1 1 160px"><div style="display:flex;flex-direction:column;gap:1px"><span style="font-size:12px;color:var(--txt2)">Pedidos atendidos</span><span class="mono" style="font-size:18px;font-weight:700" id="emuPedidos">—</span></div></div>
+    <div class="con-item" style="flex:1 1 160px"><div style="display:flex;flex-direction:column;gap:1px"><span style="font-size:12px;color:var(--txt2)">Tempo do cenário</span><span class="mono" style="font-size:18px;font-weight:700" id="emuTempo">—</span></div></div>
+    <div class="con-item" style="flex:1 1 220px" id="emuAlertaBox"><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:12px;color:var(--txt2)">Pedidos de escrita</span><span class="mono" style="font-size:18px;font-weight:700" id="emuAlertas">0</span><span class="sub" id="emuAlertaUlt" style="overflow-wrap:anywhere"></span></div></div>
+  </div>
+  <div class="sub mono" id="emuUltimos" style="font-size:12px;overflow-wrap:anywhere"></div>
+</section>
 
 <!-- ═════════════════════════ dashboard ═════════════════════════ -->
 <main id="vDash">
@@ -756,18 +785,74 @@ function desenharConexao() {
      <div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:12px;color:var(--txt2)">${r}</span><span class="mono" style="font-size:13px;overflow-wrap:anywhere">${esc(v)}</span></div></div>`).join('');
 }
 
+/* ── emulador (so no laboratorio) ─────────────────────────────── */
+let E = {}, portasCarregadas = false;
+async function carregarPortas() {
+  try {
+    const r = await (await fetch('/api/emulador/portas')).json();
+    const sel = $('emuPorta'), atual = sel.value;
+    sel.innerHTML = r.portas.length ? r.portas.map(p =>
+      `<option value="${esc(p.porta)}">${esc(p.porta)}${p.saida ? ' · saída · ' + esc(p.mac) : ' · entrada'}</option>`).join('')
+      : '<option value="">nenhuma porta Bluetooth: pareie o "Kanri"</option>';
+    // A de saida e a certa: e a que conecta no "Kanri".
+    const saida = r.portas.find(p => p.saida);
+    sel.value = atual && r.portas.some(p => p.porta === atual) ? atual : (saida ? saida.porta : (r.portas[0] || {}).porta || '');
+    portasCarregadas = true;
+  } catch {}
+}
+function desenharEmulador() {
+  $('cardEmu').classList.toggle('oculto', !lab);
+  if (!lab) return;
+  if (!portasCarregadas) carregarPortas();
+  const sel = $('emuCenario');
+  if (!sel.options.length && E.cenarios) {
+    sel.innerHTML = Object.keys(E.cenarios).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
+    sel.value = 'partida-fria';
+  }
+  const cen = E.cenario || sel.value;
+  $('emuDesc').textContent = (E.cenarios || {})[sel.value] || '';
+  const pe = $('emuEstado');
+  const [txt, bg, fg] = E.rodando ? (E.aberta ? ['rodando em ' + E.porta, 'var(--lab-bg)', 'var(--lab)'] : ['abrindo ' + E.porta + '…', 'var(--ambar-bg)', 'var(--ambar)'])
+                                  : (E.erro ? ['erro', 'var(--vermelho-bg)', 'var(--vermelho)'] : ['parado', '#16202b', '#b7c4d1']);
+  pe.style.background = bg; pe.style.color = fg; pe.lastElementChild.textContent = txt;
+  if (E.erro && !E.rodando) $('emuDesc').textContent = 'Não abriu: ' + E.erro;
+  $('emuIniciar').disabled = !!E.rodando; $('emuParar').disabled = !E.rodando; $('emuRecomecar').disabled = !E.rodando;
+  $('emuTaxa').textContent = E.rodando ? fmt(E.obd_por_s || 0, 1) : '—';
+  $('emuPedidos').textContent = E.pedidos != null ? String(E.pedidos) : '—';
+  $('emuTempo').textContent = E.tempo_cenario_s != null && E.rodando ? durac(E.tempo_cenario_s) + ' · ' + cen : '—';
+  const al = E.alertas || 0;
+  $('emuAlertas').textContent = String(al);
+  $('emuAlertas').style.color = al ? 'var(--vermelho)' : 'var(--verde)';
+  $('emuAlertaBox').style.borderColor = al ? '#6b2a2a' : 'var(--borda)';
+  $('emuAlertaUlt').textContent = al ? 'último: ' + E.ultimo_alerta + ' (recusado com "?")' : 'nenhum: só leitura, como deve ser';
+  $('emuUltimos').textContent = E.ultimos && E.ultimos.length ? 'últimos pedidos: ' + E.ultimos.join(' · ') : '';
+}
+$('emuCenario').onchange = () => desenharEmulador();
+$('emuPorta').onfocus = carregarPortas;
+$('emuIniciar').onclick = async () => {
+  const corpo = {porta: $('emuPorta').value, cenario: $('emuCenario').value, latencia_ms: Number($('emuLatencia').value) || 63};
+  try {
+    const r = await (await fetch('/api/emulador/iniciar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)})).json();
+    aviso(r.ok ? `Emulador iniciado em ${corpo.porta}.` : `Emulador: ${r.erro}`);
+  } catch { aviso('Emulador: o painel não respondeu.'); }
+};
+$('emuParar').onclick = async () => { try { await fetch('/api/emulador/parar', {method: 'POST'}); } catch {} };
+$('emuRecomecar').onclick = async () => { try { await fetch('/api/emulador/recomecar', {method: 'POST'}); aviso('Cenário recomeçado do zero.'); } catch {} };
+
 /* ── laco de atualizacao ──────────────────────────────────────── */
 function desenhar() {
   lab = (T.modo || S.modo_fw) === 'lab';
   desenharCabecalho();
+  desenharEmulador();
   if (aba === 'dashboard') desenharDashboard();
   else if (aba === 'diag') desenharDiag();
   else desenharConexao();
 }
 async function atualizar() {
   try {
-    const [s, t] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/telemetry').then(r => r.json())]);
-    S = s; T = t;
+    const [s, t, e] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/telemetry').then(r => r.json()),
+                                        fetch('/api/emulador').then(r => r.json()).catch(() => ({}))]);
+    S = s; T = t; E = e;
   } catch {
     S = {}; $('hdMeta').textContent = 'painel fora do ar';
     return;

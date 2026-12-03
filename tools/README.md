@@ -6,6 +6,7 @@ vai para o ESP32.
 | Ferramenta | O que faz |
 |---|---|
 | [`kanri-console/`](kanri-console/) | Painel web local: estado do ESP32, log serial ao vivo, gravar firmware, reiniciar, rodar testes |
+| [`kanri-emulador/`](kanri-emulador/) | Emulador de ELM327 + ECU do 4B11, calibrado pela captura real, para o modo laboratório |
 
 ## Por que não é um Artifact / site publicado
 
