@@ -111,9 +111,31 @@ def classificar(texto: str) -> str:
         return "estado"
     if "[retry]" in texto:
         return "retry"
+    # A batida sai a cada 3 s: vale ter categoria propria para o painel poder
+    # desliga-la por padrao, como a moldura do display.
+    if "[hb]" in texto:
+        return "batida"
+    # A trilha de seguranca: cada comando que vai para o barramento.
+    if "[audit]" in texto:
+        return "auditoria"
+    if "[bt]" in texto or "[lab]" in texto:
+        return "bluetooth"
     if "[wdt]" in texto or "[config]" in texto:
         return "sistema"
     return "serial"
+
+
+# Linhas que viram EVENTOS: o resumo legivel do que aconteceu, para o painel
+# mostrar sem obrigar ninguem a ler o log cru. Manter em sincronia com os
+# Serial.printf de src/main.cpp.
+RE_ALVO = re.compile(r"^Alvo:\s+(.+)$")
+RE_RESET = re.compile(r"\[boot\]\s+motivo do reset:\s+(.+)")
+RE_TENSAO = re.compile(r"\[elm\]\s+tensao no conector:\s+([\d.]+)\s*V")
+RE_SEM_ECU = re.compile(r"\[obd\]\s+sem resposta da ECU:\s+(\S+)")
+RE_SUPORTE = re.compile(r"\[obd\]\s+a ECU declara\s+(\d+)\s+PIDs")
+RE_LAB_SAIDA = re.compile(r"\[lab\]\s+saindo\s+\(([^)]*)\)")
+RE_DTC_TOTAL = re.compile(r"\[dtc\]\s+total:\s+(\d+)")
+MAX_EVENTOS = 30
 
 
 # Chips USB-serial que aparecem em placas ESP32, por (VID, PID). O VID/PID e o
@@ -288,6 +310,88 @@ class Hub:
         self.dtc_lido_em = 0.0
         self.uptime_s = 0
         self.ultimo_hb = 0.0
+        # Ligacao Bluetooth: aberta ou nao, e desde quando. "desde" e o
+        # relogio do PC: o firmware nao manda hora, so o tempo ligado.
+        self.ligacao_aberta = False
+        self.ligacao_desde = 0.0
+        # Veiculo e adaptador, como o firmware os relata.
+        self.alvo_veiculo = ""
+        self.reset_motivo = ""
+        self.tensao_v: float | None = None
+        self.pids_suportados: int | None = None
+        # Eventos legiveis, do mais novo para o mais velho.
+        self.eventos: list[dict] = []
+
+    def _evento(self, tipo: str, texto: str) -> None:
+        """Registra um evento legivel. `tipo` escolhe cor e icone no painel."""
+        self.eventos.insert(0, {"tipo": tipo, "texto": texto, "t": time.time()})
+        del self.eventos[MAX_EVENTOS:]
+
+    def _eventos_e_ligacao(self, texto: str) -> None:
+        """Traduz linhas do firmware em eventos legiveis e no estado da ligacao.
+
+        Nao interrompe o resto da interpretacao: uma linha pode ser evento E
+        mudar o estado (o `[estado]` de AdapterLost, por exemplo).
+        """
+        m = RE_ALVO.match(texto)
+        if m:
+            self.alvo_veiculo = m.group(1).strip()
+            return
+        m = RE_RESET.search(texto)
+        if m:
+            self.reset_motivo = m.group(1).strip()
+            self.ligacao_aberta = False
+            self._evento("boot", f"Boot · motivo do reset: {self.reset_motivo}")
+            return
+        if "[bt] canal SPP aberto" in texto:
+            self.ligacao_aberta = True
+            self.ligacao_desde = time.time()
+            quem = "com o PC" if self.modo_fw == "lab" else "com o ELM327"
+            self._evento("bt", f"Canal Bluetooth aberto {quem}")
+            return
+        if "--(AdapterLost)-->" in texto:
+            # AdapterLost tambem sai quando uma TENTATIVA falha; so e evento se
+            # havia ligacao de fato. Senao seria um aviso a cada retentativa.
+            if self.ligacao_aberta:
+                self._evento("aviso", "Ligação Bluetooth perdida")
+            self.ligacao_aberta = False
+            return
+        if "[elm] adaptador inicializado" in texto:
+            self._evento("ok", "ELM327 inicializado")
+            return
+        m = RE_TENSAO.search(texto)
+        if m:
+            self.tensao_v = float(m.group(1))
+            return
+        if "[obd] ECU respondeu" in texto:
+            self._evento("ok", "ECU respondeu: barramento vivo")
+            return
+        m = RE_SEM_ECU.search(texto)
+        if m:
+            self._evento("aviso", f"ECU sem resposta ({m.group(1)})")
+            return
+        m = RE_SUPORTE.search(texto)
+        if m:
+            self.pids_suportados = int(m.group(1))
+            return
+        if RE_LAB_ENTROU.search(texto):
+            self._evento("lab", "Entrou no laboratório: o PC no lugar do carro")
+            return
+        m = RE_LAB_SAIDA.search(texto)
+        if m:
+            self._evento("lab", f"Voltou ao carro ({m.group(1)})")
+            return
+        if "[bt] pareamento concluido" in texto:
+            self._evento("bt", "Pareamento concluído")
+            return
+        if "[bt] pareamento FALHOU" in texto:
+            self._evento("aviso", "Pareamento falhou")
+            return
+        m = RE_DTC_TOTAL.search(texto)
+        if m:
+            n = int(m.group(1))
+            self._evento("dtc", "Códigos de falha lidos: nenhum" if n == 0
+                        else f"Códigos de falha lidos: {n}")
 
     def assinar(self) -> queue.Queue:
         q: queue.Queue = queue.Queue(maxsize=1000)
@@ -356,12 +460,29 @@ class Hub:
                 "dtcs": dict(self.dtcs),
                 "dtc_erros": dict(self.dtc_erros),
                 "dtc_lido_em": self.dtc_lido_em,
+                "modo": self.modo_fw,
+                "ligacao": {
+                    "aberta": self.ligacao_aberta,
+                    "desde": self.ligacao_desde,
+                },
+                "veiculo": {
+                    "alvo": self.alvo_veiculo,
+                    "reset": self.reset_motivo,
+                    "tensao_v": self.tensao_v,
+                    "pids_suportados": self.pids_suportados,
+                },
+                "eventos": list(self.eventos),
             }
 
     def _interpretar(self, tipo: str, texto: str) -> None:
         """Extrai o estado do firmware das linhas de log."""
+        if tipo in ("ok", "erro") and (": concluido" in texto or ": falhou" in texto):
+            # Resultado das acoes do painel (gravar, compilar, testes).
+            self._evento("ok" if tipo == "ok" else "erro", texto)
+            return
         if tipo != "serial":
             return
+        self._eventos_e_ligacao(texto)
         m = RE_DTC.search(texto)
         if m:
             tipo, conteudo = m.group(1), m.group(2).strip()
@@ -448,6 +569,7 @@ class Hub:
             serie.append([agora, valor])
             if len(serie) > MAX_PONTOS:
                 del serie[: len(serie) - MAX_PONTOS]
+
 
 
 class LeitorSerial(threading.Thread):

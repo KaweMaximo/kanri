@@ -1,816 +1,765 @@
 <!doctype html>
-<html lang="pt-BR" class="dark">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kanri Console</title>
-<!-- Tailwind vendorizado: esta ferramenta precisa funcionar offline, que e
-     exatamente onde o ESP32 vai estar (garagem, carro). Ver README.md. -->
-<script src="/vendor/tailwind.js"></script>
-<script>
-tailwind.config = {
-  darkMode: 'class',
-  theme: { extend: {
-    colors: {
-      base:  { 900:'#0b0e14', 850:'#11151d', 800:'#161b22', 700:'#1d2430', 600:'#2a313c' },
-      brand: { DEFAULT:'#58a6ff', dim:'#1f6feb' },
-      good:  '#3fb950', warn: '#d29922', bad: '#f85149', accent:'#bc8cff',
-    },
-    fontFamily: {
-      mono: ['ui-monospace','JetBrains Mono','Fira Code','Menlo','Consolas','monospace'],
-    },
-    keyframes: {
-      slidein: { '0%':{opacity:0, transform:'translateY(-4px)'}, '100%':{opacity:1, transform:'none'} },
-      bump:    { '0%':{transform:'scale(1)'}, '40%':{transform:'scale(1.6)'}, '100%':{transform:'scale(1)'} },
-      breathe: { '0%,100%':{opacity:1}, '50%':{opacity:.35} },
-      sweep:   { '0%':{transform:'translateX(-100%)'}, '100%':{transform:'translateX(400%)'} },
-    },
-    animation: {
-      slidein: 'slidein .18s ease-out',
-      bump:    'bump .5s ease-out',
-      breathe: 'breathe 1.4s ease-in-out infinite',
-      sweep:   'sweep 1.3s ease-in-out infinite',
-    },
-  }},
-}
-</script>
+<!--
+  Kanri Console: painel local de desenvolvimento.
+
+  Sem nada vindo da internet, de proposito: o painel precisa funcionar na
+  garagem e no carro, onde nao ha rede. Por isso nao ha CDN, nem Google
+  Fonts, nem framework: CSS e JS daqui mesmo. As fontes do design (Inter,
+  Space Grotesk, JetBrains Mono) sao usadas SE estiverem instaladas; senao,
+  caem nas do sistema (Segoe UI e Cascadia/Consolas no Windows).
+
+  Identidade visual: tema escuro de instrumento automotivo. Cor so com
+  significado: verde operando, ambar atencao, vermelho falha, azul dado,
+  violeta laboratorio.
+-->
 <style>
-  /* ------------------------------------------------------------------
-     Tokens de visualizacao de dados.
+:root{
+  --bg:#0a0e13; --card:#10161d; --card2:#0d131a; --borda:#1c2631; --borda2:#2b3846;
+  --txt:#e6edf3; --txt2:#8b98a5; --txt3:#6e7b88;
+  --azul:#7cc4ff; --azul-bg:#12263a; --primario:#1f6feb;
+  --verde:#56d364; --verde2:#7ee08a; --verde-bg:#0f2a1a;
+  --ambar:#f0b54a; --ambar-bg:#2a2210;
+  --vermelho:#ff7b72; --vermelho-bg:#2d1416;
+  --lab:#d2b5ff; --lab-forte:#a371f7; --lab-bg:#24173d;
+  --sans:Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --disp:"Space Grotesk","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 var(--sans)}
+a{color:var(--azul)} a:hover{color:#b3dcff}
+button{font:inherit;color:inherit}
+.mono{font-family:var(--mono)} .disp{font-family:var(--disp)}
+.oculto{display:none!important}
+.pagina{max-width:1440px;margin:0 auto;padding:20px 32px 40px;display:flex;flex-direction:column;gap:20px}
+.ic{width:16px;height:16px;flex:none}
+.rot{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--txt2)}
+.card{background:var(--card);border:1px solid var(--borda);border-radius:14px}
+.linha{display:flex;flex-wrap:wrap;gap:16px}
+.chip-pid{font-family:var(--mono);font-size:11px;color:var(--txt3);padding:2px 7px;border:1px solid var(--borda);border-radius:6px}
 
-     UMA cor de serie so, e nao uma por medida: cada grafico aqui tem uma
-     unica serie, e cada card ja tem rotulo proprio. Cor por medida seria
-     identidade redundante — e, com cinco cores em small multiples, nao
-     passaria nos limites de separacao para daltonismo.
+/* cabecalho */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--borda);position:relative;z-index:20}
+.marca{display:flex;align-items:center;gap:12px}
+.marca-ic{width:36px;height:36px;border-radius:10px;background:#12202d;border:1px solid #23415c;display:flex;align-items:center;justify-content:center;color:var(--azul)}
+nav{display:flex;gap:4px;margin-left:12px}
+.aba{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;border:0;background:transparent;color:var(--txt2);cursor:pointer}
+.aba:hover{color:var(--txt)}
+.aba[aria-current="page"]{background:#16202b;color:var(--txt);font-weight:500}
+.cab-dir{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+.pilula{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:600;font-size:13px;background:#16202b;color:#b7c4d1}
+.ponto{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.meta{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:12px;color:var(--txt2);padding:0 4px}
+.btn{height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 16px;border-radius:10px;border:1px solid var(--borda2);background:#141c25;color:var(--txt);font-weight:500;cursor:pointer}
+.btn:hover{border-color:#3b4b5c}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn-p{border:0;background:var(--primario);color:#fff;font-weight:600}
+.btn-p:hover{background:#3a82f0}
+.btn-sm{height:40px}
 
-     Os status (temperatura) sao os unicos em que a cor CARREGA significado,
-     e por isso vem sempre com rotulo textual junto: em modo claro o amarelo
-     fica abaixo de 3:1 de contraste, entao a cor sozinha nao pode ser o
-     recado. Validado com o script da referencia contra as superficies reais
-     deste painel.
-     ------------------------------------------------------------------ */
-  .viz {
-    --serie:     #2a78d6;
-    --grade:     rgba(15, 23, 42, .10);
-    --st-good:   #0ca30c;
-    --st-warn:   #fab219;
-    --st-crit:   #d03b3b;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .viz { --serie: #3987e5; --grade: rgba(255,255,255,.10); }
-  }
-  :root[data-theme="dark"] .viz { --serie: #3987e5; --grade: rgba(255,255,255,.10); }
-</style>
-<style type="text/tailwindcss">
-  @layer utilities {
-    .card { @apply bg-white dark:bg-base-800 border border-slate-200 dark:border-base-600 rounded-xl; }
-    .rot  { @apply text-[10px] font-semibold uppercase tracking-[.09em] text-slate-500 dark:text-slate-400; }
-    .scroll-fino::-webkit-scrollbar { width: 9px; height: 9px; }
-    .scroll-fino::-webkit-scrollbar-track { background: transparent; }
-    .scroll-fino::-webkit-scrollbar-thumb { @apply bg-slate-300 dark:bg-base-600 rounded; }
-    .scroll-fino::-webkit-scrollbar-thumb:hover { @apply bg-slate-400 dark:bg-slate-600; }
-  }
+/* menus suspensos */
+.menu-raiz{position:relative}
+.menu{position:absolute;right:0;top:48px;width:290px;padding:6px;border-radius:12px;background:#141c25;border:1px solid var(--borda2);box-shadow:0 16px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;z-index:30}
+.menu.pra-cima{top:auto;bottom:52px;left:0;right:auto;width:330px}
+.menu button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;text-align:left;cursor:pointer}
+.menu button:hover,.menu button:focus-visible{background:#1b2531;outline:none}
+.menu .mi{width:30px;height:30px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;background:#1a2430}
+.menu .sub{font-size:12px;color:var(--txt2)}
+.menu hr{border:0;height:1px;background:#23303d;margin:6px 4px}
+.menu .grupo{padding:8px 12px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--txt3)}
+
+/* faixa do laboratorio */
+.faixa-lab{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:#1d1530;border:1px dashed var(--lab-forte);color:var(--lab)}
+
+/* dashboard */
+.saude{flex:1 1 220px;padding:16px 18px;display:flex;gap:14px;align-items:flex-start}
+.quad{width:40px;height:40px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center}
+.valor-saude{font-family:var(--mono);font-size:24px;font-weight:700}
+.sub{font-size:13px;color:var(--txt2)}
+.heroi{flex:999 1 640px;min-width:0;padding:20px 22px;border-radius:16px;display:flex;flex-direction:column;gap:14px}
+.heroi.lab{border:1px dashed var(--lab-forte)}
+.rpm{font-family:var(--mono);font-size:64px;font-weight:700;line-height:1;letter-spacing:-.02em;color:#fff}
+.eventos{flex:1 1 320px;min-width:0;padding:20px 22px;border-radius:16px;display:flex;flex-direction:column;gap:14px}
+.eventos ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;max-height:330px;overflow-y:auto}
+.ev{display:flex;gap:12px;align-items:flex-start}
+.ev .quad{width:28px;height:28px;border-radius:8px}
+.medida{flex:1 1 220px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.valor-medida{font-family:var(--mono);font-size:30px;font-weight:700;color:#fff}
+.vazio{padding:28px;text-align:center;color:var(--txt2)}
+
+/* diagnostico */
+.veiculo{border-radius:16px;overflow:hidden}
+.ficha{margin:0;display:flex;flex-wrap:wrap;gap:1px;background:var(--borda);border-top:1px solid var(--borda)}
+.ficha>div{flex:1 1 240px;padding:16px 26px 18px;background:var(--card2);display:flex;flex-direction:column;gap:6px;min-width:0}
+.ficha dt{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--txt3)}
+.ficha dd{margin:0;font-family:var(--mono);font-size:17px;font-weight:500;overflow-wrap:anywhere}
+.dtc{flex:1 1 300px;padding:18px 20px;border-radius:16px;display:flex;flex-direction:column;gap:12px}
+.dtc-ok{display:flex;align-items:center;gap:10px;padding:14px;border-radius:12px;background:#0d1a13;color:var(--verde2);font-weight:500}
+.dtc-cod{display:flex;gap:14px;align-items:baseline;padding:14px;border-radius:12px;background:#2a1f0b}
+.dtc-neutro{padding:14px;border-radius:12px;background:var(--card2);color:var(--txt2)}
+.monitores ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--borda)}
+.monitores li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;padding:13px 24px;border-bottom:1px solid var(--borda)}
+.monitores li:last-child{border-bottom:0}
+
+/* console */
+.log-card{flex:999 1 720px;min-width:0;border-radius:16px;background:#0c1117;border:1px solid var(--borda);display:flex;flex-direction:column;position:relative}
+.log-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--borda);background:var(--card);border-radius:16px 16px 0 0}
+.filtro{height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--borda2);background:transparent;color:var(--txt3)}
+.filtro[aria-pressed="true"]{border-color:var(--c);color:var(--c);background:var(--card)}
+#log{height:min(62vh,640px);overflow-y:auto;padding:12px 16px;font:12.5px/1.55 var(--mono)}
+#log .l{display:flex;gap:14px;min-width:0}
+#log .h{color:#4d5966;flex:none}
+#log .t{white-space:pre-wrap;overflow-wrap:anywhere}
+#log .n{margin-left:auto;flex:none;padding:0 6px;border-radius:4px;font-size:10px;background:#1a2430;color:var(--txt2)}
+.form-cmd{display:flex;gap:10px;padding:12px 14px;border-top:1px solid var(--borda);background:var(--card);border-radius:0 0 16px 16px}
+#cmd{flex:1;min-width:0;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--borda2);background:var(--bg);color:var(--txt);font:14px var(--mono)}
+#cmd:focus{outline:2px solid var(--primario);outline-offset:-1px}
+#btFim{position:absolute;right:22px;bottom:84px;height:34px;padding:0 14px;border-radius:999px;border:0;background:var(--primario);color:#fff;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.lado{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.con-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--borda)}
+.con-item .quad{width:30px;height:30px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:10px;background:#141c25;border:1px solid var(--borda2);box-shadow:0 12px 30px rgba(0,0,0,.5);z-index:50}
+
+@media (max-width:760px){.pagina{padding:16px}.rpm{font-size:48px}nav{margin-left:0}}
 </style>
 </head>
-<body class="bg-slate-100 dark:bg-base-900 text-slate-800 dark:text-slate-200 font-sans antialiased
-             h-screen overflow-hidden flex flex-col">
+<body>
+<div class="pagina">
 
-<!-- ───────────────────────── cabeçalho ───────────────────────── -->
-<header class="shrink-0 z-20 backdrop-blur-md bg-white/80 dark:bg-base-850/85
-               border-b border-slate-200 dark:border-base-600">
-  <div class="px-4 sm:px-6 py-3 flex items-center gap-3 flex-wrap">
-    <div class="flex items-center gap-2.5">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-brand to-accent
-                  grid place-items-center shadow-lg shadow-brand/20">
-        <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
-        </svg>
-      </div>
-      <div class="leading-tight">
-        <div class="font-semibold tracking-tight">Kanri <span class="text-slate-400 font-normal">Console</span></div>
-        <div class="text-[10px] text-slate-500 dark:text-slate-500 font-mono" id="hdProjeto">—</div>
-      </div>
-    </div>
-
-    <nav class="flex items-center gap-1 ml-3" id="abas">
-      <button data-aba="dashboard" class="aba">Dashboard</button>
-      <button data-aba="diag" class="aba">Diagnóstico</button>
-      <button data-aba="console" class="aba">Console</button>
-    </nav>
-
-    <div class="flex items-center gap-2 flex-wrap ml-auto">
-      <div id="pillSerial" class="pill"><span class="dot"></span><span class="lbl">conectando…</span></div>
-      <div id="pillStream" class="pill"><span class="dot"></span><span class="lbl">stream</span></div>
-      <div id="pillPorta"  class="pill font-mono">—</div>
-      <button id="btTema" class="p-2 rounded-lg border border-slate-200 dark:border-base-600
-              hover:border-brand hover:text-brand transition-colors" title="Alternar tema">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-             stroke-linecap="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      </button>
+<!-- ═════════════════════════ cabecalho ═════════════════════════ -->
+<header>
+  <div class="marca">
+    <div class="marca-ic"><svg class="ic" style="width:20px;height:20px" data-i="activity"></svg></div>
+    <div style="display:flex;flex-direction:column">
+      <span class="disp" style="font-size:18px;font-weight:700;letter-spacing:-.01em">Kanri</span>
+      <span style="font-size:12px;color:var(--txt2)" id="hdAlvo">somente leitura</span>
     </div>
   </div>
-  <!-- barra de progresso durante comandos -->
-  <div id="barra" class="h-0.5 bg-transparent overflow-hidden">
-    <div class="h-full w-1/4 bg-gradient-to-r from-transparent via-brand to-transparent animate-sweep hidden" id="barraFill"></div>
+  <nav aria-label="Seções">
+    <button class="aba" data-aba="dashboard"><svg class="ic" data-i="layout"></svg>Dashboard</button>
+    <button class="aba" data-aba="diag"><svg class="ic" data-i="stetho"></svg>Diagnóstico</button>
+    <button class="aba" data-aba="console"><svg class="ic" data-i="terminal"></svg>Console</button>
+  </nav>
+  <div class="cab-dir">
+    <span class="pilula" id="pilEstado"><span class="ponto"></span><span>—</span></span>
+    <span class="pilula" id="pilModo"><svg class="ic" style="width:14px;height:14px" data-i="car"></svg><span>—</span></span>
+    <span class="meta"><svg class="ic" style="width:14px;height:14px" data-i="clock"></svg><span id="hdMeta">—</span></span>
+    <div class="menu-raiz">
+      <button class="btn btn-sm" id="btAcoes" aria-haspopup="menu" aria-expanded="false" style="font-weight:600">
+        <svg class="ic" data-i="zap"></svg>Ações<svg class="ic" style="color:var(--txt2)" data-i="chevron"></svg></button>
+      <div class="menu oculto" id="menuAcoes" role="menu"></div>
+    </div>
   </div>
 </header>
 
-<!-- flex-1 + min-h-0: sem o min-h-0 o grid cresce com o conteudo e a PAGINA
-     ganha barra de rolagem. Com ele, a altura fica travada na tela e cada
-     coluna rola por dentro. -->
-<main class="flex-1 min-h-0 p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]
-             gap-4 w-full max-w-[1900px] mx-auto overflow-hidden">
+<div class="faixa-lab oculto" id="faixaLab">
+  <svg class="ic" style="width:20px;height:20px" data-i="flask"></svg>
+  <div style="display:flex;flex-direction:column;gap:2px;flex:1 1 320px">
+    <span style="font-weight:600;color:#e9dcff">Modo laboratório: os números vêm do PC, não do carro</span>
+    <span style="font-size:13px;color:#c3aee6">O ESP32 está como adaptador "Kanri". Volta sozinho ao carro depois de 30 min sem o PC conectado.</span>
+  </div>
+  <button class="btn btn-sm" data-enviar="normal" style="border-color:var(--lab-forte);background:transparent;color:#e9dcff;font-weight:600">
+    <svg class="ic" data-i="car"></svg>Voltar ao carro</button>
+</div>
 
-  <!-- ───────────── coluna esquerda ───────────── -->
-  <aside class="min-h-0 overflow-y-auto scroll-fino space-y-3 pr-1 lg:pb-1">
-
-    <section class="card p-3.5">
-      <h2 class="rot mb-2.5">Estado do firmware</h2>
-      <div id="estadoBox" class="rounded-lg border-2 px-3 py-3.5 text-center transition-all duration-500
-                                 border-slate-200 dark:border-base-600">
-        <div id="estadoTxt" class="font-mono text-lg font-bold tracking-tight transition-colors duration-500">—</div>
-        <div id="estadoSub" class="text-[11px] mt-1 text-slate-500 dark:text-slate-400">aguardando</div>
-        <!-- Só aparece no laboratório: os números vêm do PC, não do carro. -->
-        <div id="labFaixa" class="hidden mt-2.5 rounded-md px-2 py-1 text-[11px] font-bold tracking-wide
-                                  bg-accent/15 text-accent">LABORATÓRIO · dados do PC, não do carro</div>
-      </div>
-      <dl class="mt-2.5 text-[12.5px]">
-        <div class="kv"><dt>Modo</dt><dd id="kvModo">—</dd></div>
-        <div class="kv"><dt>Último evento</dt><dd id="kvEvento">—</dd></div>
-        <div class="kv"><dt>Versão</dt><dd id="kvVersao">—</dd></div>
-        <div class="kv"><dt>Tentativa</dt><dd id="kvTentativa">—</dd></div>
-        <div class="kv"><dt>Próx. retry</dt><dd id="kvRetry">—</dd></div>
-      </dl>
-    </section>
-
-    <section class="card p-3.5">
-      <h2 class="rot mb-2.5">Conexão</h2>
-      <dl class="text-[12.5px]">
-        <div class="kv"><dt>Porta</dt><dd id="kvPorta">—</dd></div>
-        <div class="kv"><dt>Serial</dt><dd id="kvAberta">—</dd></div>
-        <div class="kv"><dt>Baud</dt><dd id="kvBaud">—</dd></div>
-        <div class="kv"><dt>PlatformIO</dt><dd id="kvPio">—</dd></div>
-      </dl>
-    </section>
-
-    <section class="card p-3.5">
-      <h2 class="rot mb-2.5">Ações</h2>
-      <div class="grid gap-1.5" id="acoes">
-        <button data-acao="/api/flash" data-icone="upload"  data-primaria="1">Gravar firmware</button>
-        <button data-acao="/api/reset" data-icone="refresh">Reiniciar ESP32</button>
-        <button data-acao="/api/build" data-icone="hammer">Compilar</button>
-        <button data-acao="/api/test"  data-icone="flask">Rodar testes</button>
-        <button data-acao="/api/chip"  data-icone="cpu">Detectar chip</button>
-        <button data-acao="/api/clear" data-icone="trash">Limpar log</button>
-      </div>
-    </section>
-  </aside>
-
-  <!-- ───────────── dashboard ───────────── -->
-  <section id="painelDash" class="viz min-h-0 overflow-y-auto scroll-fino">
-    <!-- Barra de vivacidade. Com o carro parado, rotacao e velocidade ficam
-         em 0 e a tensao nao se move — sem isto, um painel correto e um painel
-         congelado sao indistinguiveis. -->
-    <div class="flex items-center gap-3 flex-wrap mb-4 text-[11px]">
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full
-                   border border-slate-200 dark:border-base-600">
-        <span id="pulso" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-        <span id="lblVivo" class="text-slate-500">aguardando dados</span>
-      </span>
-      <span class="text-slate-400 font-mono" id="infoFw">—</span>
-      <span class="text-slate-400 font-mono ml-auto" id="infoContagem"></span>
-    </div>
-
-    <div id="tiles" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
-
-    <div id="semDados" class="card p-10 text-center text-slate-400">
-      <div class="text-sm">Nenhuma leitura ainda.</div>
-      <div class="text-xs mt-1">O painel mostra as medidas assim que o firmware
-        entrar em <span class="font-mono">Polling</span>.</div>
-    </div>
-
-    <!-- Tabela: a alternativa nao-visual exigida quando a cor participa da
-         leitura, e util por si so para conferir numeros exatos. -->
-    <details class="card mt-4 p-4">
-      <summary class="cursor-pointer text-[12px] text-slate-500 select-none">
-        Ver os dados em tabela
-      </summary>
-      <div class="overflow-x-auto mt-3">
-        <table class="w-full text-[12.5px]" id="tabela">
-          <thead class="text-slate-500">
-            <tr class="text-left">
-              <th class="py-1.5 pr-4 font-medium">Medida</th>
-              <th class="py-1.5 pr-4 font-medium">PID</th>
-              <th class="py-1.5 pr-4 font-medium text-right">Atual</th>
-              <th class="py-1.5 pr-4 font-medium text-right">Mín</th>
-              <th class="py-1.5 pr-4 font-medium text-right">Máx</th>
-              <th class="py-1.5 pr-4 font-medium text-right">Leituras</th>
-              <th class="py-1.5 font-medium">Idade</th>
-            </tr>
-          </thead>
-          <tbody class="font-mono"></tbody>
-        </table>
-      </div>
-    </details>
+<!-- ═════════════════════════ dashboard ═════════════════════════ -->
+<main id="vDash">
+  <div style="display:flex;flex-direction:column;gap:20px">
+  <section class="linha" aria-label="Saúde da ligação">
+    <div class="card saude"><span class="quad" style="background:var(--azul-bg);color:var(--azul)"><svg class="ic" style="width:20px;height:20px" data-i="bluetooth"></svg></span>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span class="rot">Ligação</span>
+        <span class="valor-saude" id="sLig">—</span><span class="sub" id="sLigSub">—</span></div></div>
+    <div class="card saude"><span class="quad" style="background:var(--azul-bg);color:var(--azul)"><svg class="ic" style="width:20px;height:20px" data-i="activity"></svg></span>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span class="rot">Leituras/s</span>
+        <span class="valor-saude" id="sTaxa">—</span><span class="sub" id="sTaxaSub">—</span></div></div>
+    <div class="card saude"><span class="quad" style="background:var(--ambar-bg);color:var(--ambar)"><svg class="ic" style="width:20px;height:20px" data-i="xcircle"></svg></span>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span class="rot">Rejeitadas</span>
+        <span class="valor-saude" id="sRej">—</span><span class="sub" id="sRejSub">—</span></div></div>
+    <div class="card saude"><span class="quad" id="sFalQuad" style="background:#1a2430;color:#b7c4d1"><svg class="ic" style="width:20px;height:20px" data-i="shield"></svg></span>
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:0"><span class="rot">Falhas</span>
+        <span class="valor-saude" id="sFal">—</span><span class="sub" id="sFalSub">—</span></div></div>
   </section>
 
-  <!-- ───────────── diagnóstico ───────────── -->
-  <section id="painelDiag" class="viz min-h-0 overflow-y-auto scroll-fino">
-    <div class="flex items-center gap-3 flex-wrap mb-4">
-      <button id="btLerDtc"
-              class="px-3 py-1.5 rounded-lg text-[12.5px] border border-brand/40
-                     text-brand hover:bg-brand/10 transition-colors">
-        Ler códigos de falha
-      </button>
-      <span class="text-[11px] text-slate-400" id="dtcQuando">—</span>
-      <!-- O que este aparelho NAO faz, dito na propria tela: o Modo 04
-           (limpar codigos) nao existe aqui, e isso e uma escolha. -->
-      <span class="text-[11px] text-slate-400 ml-auto">
-        somente leitura — este aparelho não apaga códigos
-      </span>
+  <section class="linha">
+    <div class="card heroi" id="heroi">
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <span class="rot" style="display:inline-flex;align-items:center;gap:8px"><svg class="ic" data-i="gauge"></svg>Rotação</span>
+          <div style="display:flex;align-items:baseline;gap:10px"><span class="rpm" id="rpm">--</span><span style="font-size:16px;color:var(--txt2)">rpm</span></div>
+        </div>
+        <span class="sub" style="margin-left:auto;padding-bottom:8px" id="rpmSub"></span>
+      </div>
+      <svg id="curva" role="img" aria-label="Curva da rotação nos últimos 60 segundos" viewBox="0 0 800 220" preserveAspectRatio="none" style="width:100%;height:220px;display:block"></svg>
+      <div style="display:flex;justify-content:space-between;font:12px var(--mono);color:var(--txt3)"><span>−60 s</span><span>−30 s</span><span>agora</span></div>
     </div>
-
-    <div id="dtcCards" class="grid gap-4 sm:grid-cols-3"></div>
-
-    <details class="card mt-4 p-4">
-      <summary class="cursor-pointer text-[12px] text-slate-500 select-none">
-        O que significa cada tipo?
-      </summary>
-      <dl class="mt-3 text-[12.5px] space-y-2 text-slate-600 dark:text-slate-300">
-        <div><dt class="font-medium inline">Gravado</dt>
-          <dd class="inline"> — a falha aconteceu e acendeu a luz de injeção.</dd></div>
-        <div><dt class="font-medium inline">Pendente</dt>
-          <dd class="inline"> — aconteceu uma vez. Se não se repetir, some sozinho;
-          se repetir, vira gravado.</dd></div>
-        <div><dt class="font-medium inline">Permanente</dt>
-          <dd class="inline"> — só a própria ECU apaga, e apenas depois de
-          confirmar que o defeito acabou. É por isso que "limpar os códigos"
-          não resolve inspeção.</dd></div>
-      </dl>
-    </details>
+    <div class="card eventos">
+      <span class="rot" style="display:inline-flex;align-items:center;gap:8px"><svg class="ic" data-i="history"></svg>Eventos</span>
+      <ol id="eventos"></ol>
+      <a href="#" id="lnkLog" style="margin-top:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;text-decoration:none">Abrir o log completo<svg class="ic" style="width:14px;height:14px" data-i="arrow"></svg></a>
+    </div>
   </section>
 
-  <!-- ───────────── log ───────────── -->
-  <section id="painelLog" class="card flex flex-col min-h-0 overflow-hidden relative">
-    <div class="px-4 py-2.5 border-b border-slate-200 dark:border-base-600
-                flex items-center gap-2 flex-wrap bg-slate-50 dark:bg-base-850/60">
-      <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-      <span class="rot">Log ao vivo</span>
+  <section class="linha" id="medidas" aria-label="Medidas"></section>
+  </div>
+</main>
 
-      <div class="flex items-center gap-1.5 flex-wrap ml-2" id="filtros">
-        <button class="chip" data-cat="estado"  data-on="1">estado</button>
-        <button class="chip" data-cat="retry"   data-on="1">retry</button>
-        <button class="chip" data-cat="sistema" data-on="1">sistema</button>
-        <button class="chip" data-cat="serial"  data-on="1">serial</button>
-        <button class="chip" data-cat="cmd"     data-on="1">comandos</button>
-        <button class="chip" data-cat="display" data-on="0">display</button>
+<!-- ═════════════════════════ diagnostico ═════════════════════════ -->
+<main id="vDiag" class="oculto">
+  <div style="display:flex;flex-direction:column;gap:20px">
+  <section style="display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+    <div style="display:flex;flex-direction:column;gap:4px;flex:1 1 400px">
+      <h1 class="disp" style="margin:0;font-size:28px;font-weight:600;letter-spacing:-.01em">Diagnóstico</h1>
+      <span style="color:var(--txt2)" id="diagQuando">O que a ECU tem a dizer.</span>
+    </div>
+    <button class="btn btn-p" data-enviar="dtc"><svg class="ic" data-i="restart"></svg>Ler agora</button>
+  </section>
+
+  <section class="card veiculo" aria-label="Veículo">
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px;padding:24px 26px 22px">
+      <div style="display:flex;flex-direction:column;gap:6px;flex:1 1 360px">
+        <span style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--txt3)">Veículo</span>
+        <span class="disp" style="font-size:30px;font-weight:600;letter-spacing:-.02em;line-height:1.1" id="vNome">—</span>
+        <span style="color:var(--txt2)" id="vSub">—</span>
       </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px" id="vPilulas"></div>
+    </div>
+    <dl class="ficha" id="vFicha"></dl>
+  </section>
 
-      <div class="flex items-center gap-3 ml-auto">
-        <label class="flex items-center gap-1.5 text-[11px] text-slate-500 cursor-pointer select-none">
-          <input type="checkbox" id="chkAuto" checked
-                 class="accent-brand w-3.5 h-3.5 cursor-pointer"> auto-scroll
-        </label>
-        <span class="text-[11px] text-slate-400 font-mono tabular-nums" id="contador">0</span>
+  <section class="linha" id="dtcCards" aria-label="Códigos de falha"></section>
+
+  <section class="card monitores" aria-label="Monitores de prontidão" style="border-radius:16px;overflow:hidden">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:20px 24px">
+      <div style="display:flex;flex-direction:column;gap:4px;flex:1 1 360px">
+        <div style="display:flex;align-items:center;gap:10px"><span class="disp" style="font-size:17px;font-weight:600">Monitores de prontidão</span><span class="chip-pid">PID 01</span></div>
+        <span class="sub">Os autotestes que a ECU roda sozinha. Incompleto não é defeito: é teste que ainda não terminou desde a última partida.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;flex:0 1 300px">
+        <span class="mono" style="font-size:22px;font-weight:700;color:var(--txt3)">— <span style="font-size:15px;font-weight:500">de 8</span></span>
+        <span class="sub">O firmware ainda não lê o PID 01. Fica para um próximo PR.</span>
       </div>
     </div>
+    <ul id="monitores"></ul>
+  </section>
 
-    <!-- min-h-0 de novo: e o que permite este filho encolher e rolar em vez
-         de esticar o pai. -->
-    <div id="log" class="flex-1 min-h-0 overflow-y-auto scroll-fino px-4 py-3
-                         font-mono text-[12.5px] leading-relaxed">
-      <div class="text-slate-400 italic text-center py-16" id="vazio">Aguardando dados do ESP32…</div>
+  <footer style="display:flex;gap:8px;align-items:flex-start;padding:4px 2px;color:var(--txt2);font-size:12px;line-height:1.5">
+    <svg class="ic" style="width:14px;height:14px;margin-top:2px" data-i="shield"></svg>
+    <span>Sem botão "limpar códigos" de propósito: limpar é o modo 04, uma escrita na ECU, e o Kanri só lê. Apagar o histórico tiraria do mecânico a informação que ele precisa. Ver docs/SAFETY.md.</span>
+  </footer>
+  </div>
+</main>
+
+<!-- ═════════════════════════ console ═════════════════════════ -->
+<main id="vConsole" class="oculto">
+  <section class="linha" style="align-items:stretch">
+    <div class="log-card">
+      <div class="log-barra">
+        <span class="rot" style="display:inline-flex;align-items:center;gap:8px;margin-right:4px"><svg class="ic" data-i="terminal"></svg>Log ao vivo</span>
+        <span id="filtros" style="display:contents"></span>
+        <label style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--txt2)"><input type="checkbox" id="chkAuto" checked style="accent-color:var(--primario)">rolar sozinho</label>
+        <span class="mono" style="font-size:11px;color:var(--txt3)" id="contador">0</span>
+      </div>
+      <div id="log"><div class="vazio" id="logVazio">Aguardando dados do ESP32…</div></div>
+      <button id="btFim" class="oculto">novas linhas ↓</button>
+      <form class="form-cmd" id="formCmd">
+        <div class="menu-raiz" style="flex:none">
+          <button type="button" class="btn" id="btCmds" aria-haspopup="menu" aria-expanded="false" style="font-weight:600">
+            <svg class="ic" data-i="command"></svg>Comandos<svg class="ic" style="color:var(--txt2)" data-i="chevronUp"></svg></button>
+          <div class="menu pra-cima oculto" id="menuCmds" role="menu"></div>
+        </div>
+        <label for="cmd" class="sr">Comando para o ESP32</label>
+        <input id="cmd" autocomplete="off" spellcheck="false" placeholder="status">
+        <button type="submit" class="btn btn-p"><svg class="ic" data-i="send"></svg>Enviar</button>
+      </form>
     </div>
-
-    <!-- Console: envia uma linha para o firmware, que a interpreta com o
-         command_parser. E assim que se configura o nome do adaptador sem
-         recompilar. -->
-    <form id="formCmd" class="shrink-0 flex items-center gap-2 px-3 py-2.5
-                border-t border-slate-200 dark:border-base-600
-                bg-slate-50 dark:bg-base-850/60">
-      <span class="text-brand font-mono text-sm select-none">&gt;</span>
-      <input id="cmd" autocomplete="off" spellcheck="false"
-             placeholder="ajuda · status · teste · seg 13.8 · auto · brilho 50 · dtc"
-             class="flex-1 bg-transparent outline-none font-mono text-[12.5px]
-                    placeholder:text-slate-400 dark:placeholder:text-slate-600">
-      <button type="submit"
-              class="px-3 py-1 rounded-md text-[11px] border border-brand/40
-                     text-brand hover:bg-brand/10 transition-colors">enviar</button>
-    </form>
-
-    <button id="btFim" class="hidden absolute bottom-5 right-7 z-10 px-3 py-1.5 rounded-full text-xs
-            bg-brand text-white shadow-lg shadow-brand/30 hover:bg-brand-dim transition-all
-            flex items-center gap-1.5">
-      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-           stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-      novas linhas
-    </button>
+    <div class="lado">
+      <div class="card" style="padding:18px 20px;border-radius:16px;display:flex;flex-direction:column;gap:12px">
+        <span class="disp" style="display:inline-flex;align-items:center;gap:8px;font-size:17px;font-weight:600"><svg class="ic" style="width:18px;height:18px;color:var(--azul)" data-i="plug"></svg>Conexão</span>
+        <div id="conexao" style="display:flex;flex-direction:column;gap:10px"></div>
+      </div>
+    </div>
   </section>
 </main>
 
-<style type="text/tailwindcss">
-  @layer components {
-    .pill { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px]
-                   border border-slate-200 dark:border-base-600 bg-slate-50 dark:bg-base-800
-                   transition-colors duration-300; }
-    .dot  { @apply w-1.5 h-1.5 rounded-full bg-slate-400 transition-all duration-300; }
-    .kv   { @apply flex justify-between gap-3 py-1 border-b border-dashed
-                   border-slate-200 dark:border-base-700 last:border-0; }
-    .kv dt { @apply text-slate-500 dark:text-slate-400; }
-    .kv dd { @apply font-mono text-[11.5px] text-right break-all; }
-    #acoes button { @apply flex items-center gap-2.5 px-3 py-2 rounded-lg text-[12.5px] text-left
-                    border border-slate-200 dark:border-base-600 bg-slate-50 dark:bg-base-700/40
-                    hover:border-brand hover:text-brand hover:translate-x-0.5
-                    active:scale-[.98] transition-all duration-150
-                    disabled:opacity-40 disabled:pointer-events-none; }
-    #acoes button[data-primaria] { @apply border-good/40 text-good hover:border-good hover:bg-good/10; }
-    .chip { @apply px-2 py-0.5 rounded-md text-[10.5px] font-medium border transition-all duration-150
-                   border-slate-200 dark:border-base-600 text-slate-400 hover:text-slate-600
-                   dark:hover:text-slate-200; }
-    .chip[data-on="1"] { @apply bg-brand/10 border-brand/40 text-brand; }
-    .aba { @apply px-3 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors
-                  text-slate-500 hover:text-slate-800 dark:hover:text-slate-200; }
-    .aba[data-ativa] { @apply bg-slate-200/70 dark:bg-base-700 text-slate-900 dark:text-white; }
-    .tile { @apply bg-white dark:bg-base-800 border border-slate-200 dark:border-base-600
-                   rounded-xl p-4 flex flex-col gap-1 transition-colors; }
-  }
-</style>
+</div>
+
+<div class="toast oculto" id="toast" role="status"></div>
 
 <script>
-const $ = i => document.getElementById(i);
-const log = $('log');
+const $ = id => document.getElementById(id);
 
-/* Ícones (paths do Lucide, ISC). Inline para não depender de rede. */
-const ICONES = {
-  upload : '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
-  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
-  hammer : '<path d="m15 12-8.5 8.5a2.12 2.12 0 1 1-3-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/>',
-  flask  : '<path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.58 16.5h12.85"/>',
-  cpu    : '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
-  trash  : '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+/* Icones: caminhos no estilo Lucide (ISC), inline para nao depender de rede. */
+const I = {
+  activity:'M22 12h-4l-3 9L9 3l-3 9H2', layout:'M3 3h7v9H3Z M14 3h7v5h-7Z M14 12h7v9h-7Z M3 16h7v5H3Z',
+  stetho:'M11 2v2 M5 2v2 M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1 M8 15a6 6 0 0 0 12 0v-3 M20 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
+  terminal:'m4 17 6-6-6-6 M12 19h8', clock:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 6v6l4 2',
+  history:'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l4 2', zap:'M13 2 3 14h9l-1 8 10-12h-9l1-8Z',
+  chevron:'m6 9 6 6 6-6', chevronUp:'m18 15-6-6-6 6', arrow:'M5 12h14 M12 5l7 7-7 7',
+  flask:'M9 3h6 M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-10V3', car:'M5 17h14v-5l-2-5H7l-2 5v5Z M5 12h14 M7 17v2 M17 17v2',
+  gauge:'m12 14 4-4 M3.34 19a10 10 0 1 1 17.32 0', bluetooth:'m7 7 10 10-5 5V2l5 5L7 17',
+  xcircle:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M15 9l-6 6 M9 9l6 6', shield:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z M9 12l2 2 4-4',
+  thermo:'M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z', throttle:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M5 5l14 14',
+  speed:'M12 12 17 7 M3.34 19a10 10 0 1 1 17.32 0', upload:'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12',
+  wrench:'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z',
+  check:'M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11', ok:'M20 6 9 17l-5-5',
+  restart:'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5', alert:'M12 9v4 M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
+  plug:'M12 22v-5 M9 8V2 M15 8V2 M18 8v5a6 6 0 0 1-12 0V8Z', power:'M12 2v10 M18.4 6.6a9 9 0 1 1-12.8 0',
+  cpu:'M4 4h16v16H4Z M9 9h6v6H9Z M9 1v3 M15 1v3 M9 20v3 M15 20v3 M20 9h3 M20 14h3 M1 9h3 M1 14h3',
+  trash:'M3 6h18 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+  command:'M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3', send:'m22 2-7 20-4-9-9-4Z M22 2 11 13',
+  info:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 16v-4 M12 8h.01', help:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3 M12 17h.01',
+  monitor:'M2 4h20v12H2Z M8 20h8 M12 16v4', knob:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 6v6',
+  sun:'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
+  play:'M6 3 20 12 6 21Z', usb:'M10 7h4v4h-4Z M12 2v5 M12 11v11 M7 15l5 4 5-4', wave:'M2 12h3l3-7 4 14 3-7h7',
+  file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z M14 2v6h6', git:'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 9a9 9 0 0 1-9 9',
+  heart:'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z',
+  monitorOff:'M2 4h20v12H2Z M8 20h8 M2 2l20 20', dot:'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z', folder:'M4 4h5l2 3h9v13H4Z',
 };
-const svg = n => `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]||''}</svg>`;
-
-for (const b of document.querySelectorAll('#acoes button')) {
-  b.innerHTML = svg(b.dataset.icone) + `<span>${b.textContent.trim()}</span>`;
-}
-
-/* ── estado da UI ────────────────────────────────────────────── */
-const filtros = {estado:1, retry:1, sistema:1, serial:1, cmd:1, info:1, ok:1, erro:1, display:0};
-let total = 0, ocupado = false, ultimo = null, grudado = true;
-
-const CORES = {
-  estado:'text-brand font-semibold', retry:'text-warn',
-  sistema:'text-accent', serial:'text-slate-600 dark:text-slate-300',
-  cmd:'text-accent/90', info:'text-brand/80', ok:'text-good font-semibold',
-  erro:'text-bad font-semibold', display:'text-slate-400 dark:text-slate-600',
-};
-const ESTADO_COR = {
-  Polling:  ['border-good','text-good','operando: lendo o carro'],
-  Degraded: ['border-warn','text-warn','degradado: retentando'],
-  Fault:    ['border-bad','text-bad','falha terminal'],
-};
-
-function hora(t) {
-  const d = new Date(t * 1000);
-  return d.toLocaleTimeString('pt-BR',{hour12:false}) + '.' + String(d.getMilliseconds()).padStart(3,'0');
-}
-
-function visivel(cat) { return filtros[cat] !== 0; }
-
-function addLinha(ev) {
-  const cat = ev.cat || ev.tipo;
-  if ($('vazio')) $('vazio').remove();
-
-  /* Agrupa repetições consecutivas: sem isso, a moldura do display gera
-     dezenas de linhas idênticas por segundo e o que importa some. */
-  if (ultimo && ultimo.texto === ev.texto && ultimo.cat === cat) {
-    ultimo.n++;
-    ultimo.badge.textContent = '×' + ultimo.n;
-    ultimo.badge.classList.remove('hidden');
-    return;
+const icone = (nome, est = '') =>
+  `<svg class="ic" ${est ? `style="${est}"` : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[nome] || ''}"/></svg>`;
+function pintarIcones(raiz = document) {
+  for (const s of raiz.querySelectorAll('svg[data-i]')) {
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+    s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = `<path d="${I[s.dataset.i] || ''}"/>`;
+    s.removeAttribute('data-i');
   }
-
-  const row = document.createElement('div');
-  row.className = 'flex gap-3 items-start animate-slidein';
-  row.dataset.cat = cat;
-  if (!visivel(cat)) row.classList.add('hidden');
-
-  const t = document.createElement('span');
-  t.className = 'text-slate-400 dark:text-slate-600 shrink-0 tabular-nums select-none';
-  t.textContent = hora(ev.t);
-
-  const txt = document.createElement('span');
-  txt.className = (CORES[cat] || '') + ' whitespace-pre-wrap break-words min-w-0';
-  txt.textContent = ev.texto;
-
-  const badge = document.createElement('span');
-  badge.className = 'hidden shrink-0 ml-auto px-1.5 rounded text-[10px] bg-slate-200 dark:bg-base-600 text-slate-500';
-
-  row.append(t, txt, badge);
-  log.appendChild(row);
-  ultimo = {texto: ev.texto, cat, n: 1, badge};
-
-  total++;
-  $('contador').textContent = total;
-  while (log.children.length > 1500) log.removeChild(log.firstChild);
-
-  if ($('chkAuto').checked && grudado) log.scrollTop = log.scrollHeight;
-  else if (!grudado) $('btFim').classList.remove('hidden');
 }
+pintarIcones();
 
-log.addEventListener('scroll', () => {
-  grudado = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  if (grudado) $('btFim').classList.add('hidden');
-});
-$('btFim').onclick = () => { log.scrollTop = log.scrollHeight; grudado = true; $('btFim').classList.add('hidden'); };
+/* Texto vindo do firmware NUNCA vai cru para o innerHTML: um byte estranho
+   na serial viraria marcacao. Tudo passa por aqui. */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, casas) => v.toFixed(casas ?? (Math.abs(v) >= 100 ? 0 : 1)).replace('.', ',');
+const durac = s => s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+const relogio = t => new Date(t * 1000).toLocaleTimeString('pt-BR', {hour12: false});
 
-/* ── filtros ─────────────────────────────────────────────────── */
-for (const chip of document.querySelectorAll('.chip')) {
-  chip.onclick = () => {
-    const on = chip.dataset.on === '1' ? '0' : '1';
-    chip.dataset.on = on;
-    filtros[chip.dataset.cat] = on === '1' ? 1 : 0;
-    for (const el of log.children) {
-      if (el.dataset?.cat) el.classList.toggle('hidden', !visivel(el.dataset.cat));
-    }
-    if ($('chkAuto').checked) log.scrollTop = log.scrollHeight;
-  };
-}
-
-/* ── stream ──────────────────────────────────────────────────── */
-function conectar() {
-  const es = new EventSource('/api/stream');
-  es.onopen = () => setPill('pillStream', 'on', 'stream ativo');
-  es.onmessage = e => addLinha(JSON.parse(e.data));
-  es.onerror = () => setPill('pillStream', 'off', 'reconectando…');
-}
-
-function setPill(id, estado, texto) {
-  const p = $(id), d = p.querySelector('.dot'), l = p.querySelector('.lbl');
-  d.className = 'dot ' + ({
-    on:  'bg-good shadow-[0_0_8px] shadow-good',
-    off: 'bg-bad',
-    busy:'bg-warn animate-breathe',
-  }[estado] || 'bg-slate-400');
-  if (l) l.textContent = texto;
-}
-
-/* ── status ──────────────────────────────────────────────────── */
-async function status() {
+async function enviar(linha) {
   try {
-    const s = await (await fetch('/api/status')).json();
-    setPill('pillSerial', s.pausado ? 'busy' : s.serial_aberta ? 'on' : 'off',
-            s.pausado ? 'porta cedida' : s.serial_aberta ? 'ESP32 conectado' : 'ESP32 desconectado');
-    $('pillPorta').textContent = s.porta || 'sem porta';
-    $('hdProjeto').textContent = (s.projeto || '').split('/').slice(-1)[0];
+    await fetch('/api/send', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({linha})});
+  } catch { aviso('Painel fora do ar: não enviei.'); }
+}
+let toastT = 0;
+function aviso(texto) {
+  $('toast').textContent = texto; $('toast').classList.remove('oculto');
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('oculto'), 3000);
+}
 
-    const e = s.estado_fw || '—';
-    const lab = s.modo_fw === 'lab';
-    let [bc, tc, sub] = ESTADO_COR[e] || ['border-slate-200 dark:border-base-600','text-slate-400','aguardando'];
-    /* No laboratório a moldura fica tracejada na cor de destaque, e o texto
-       não pode dizer "lendo o carro": quem responde é o PC. */
-    if (lab) {
-      bc = 'border-accent border-dashed';
-      if (e === 'Polling') sub = 'operando: lendo o PC (laboratório)';
-    }
-    $('estadoBox').className = 'rounded-lg border-2 px-4 py-5 text-center transition-all duration-500 ' + bc;
-    $('estadoTxt').className = 'font-mono text-xl font-bold tracking-tight transition-colors duration-500 ' + tc;
-    $('estadoTxt').textContent = e;
-    $('estadoSub').textContent = sub;
-    $('labFaixa').classList.toggle('hidden', !lab);
-    $('kvModo').textContent = lab ? 'laboratório (PC)' : s.modo_fw === 'carro' ? 'carro' : '—';
-    $('kvModo').className = lab ? 'text-accent font-bold' : '';
+/* ── estado compartilhado, atualizado pelos timers ─────────────── */
+let S = {};   // /api/status
+let T = {};   // /api/telemetry
+let lab = false;
 
-    $('kvEvento').textContent    = s.ultimo_evento || '—';
-    $('kvVersao').textContent    = s.versao_fw || '—';
-    $('kvTentativa').textContent = s.tentativa ? '#' + s.tentativa : '—';
-    $('kvRetry').textContent     = s.proximo_retry_ms ? s.proximo_retry_ms + ' ms' : '—';
-    $('kvPorta').textContent     = s.porta || 'não detectada';
-    $('kvAberta').textContent    = s.pausado ? 'cedida' : s.serial_aberta ? 'aberta' : 'fechada';
-    $('kvBaud').textContent      = s.baud;
-    $('kvPio').textContent       = s.pio ? 'ok' : 'ausente';
-  } catch {
-    setPill('pillSerial', 'off', 'painel offline');
+/* ── menus suspensos ──────────────────────────────────────────── */
+function montarMenu(caixa, itens, aoEscolher) {
+  caixa.innerHTML = itens.map((it, i) => {
+    if (it.grupo) return `<span class="grupo">${esc(it.grupo)}</span>`;
+    if (it.hr) return '<hr>';
+    return `<button type="button" role="menuitem" data-k="${i}" style="color:${it.cor || 'var(--txt)'}">
+      <span class="mi" style="${it.fundo ? `background:${it.fundo}` : ''}">${icone(it.icone)}</span>
+      ${it.cmd ? `<span class="mono" style="font-weight:500;min-width:64px">${esc(it.cmd)}</span>` : ''}
+      <span style="display:flex;flex-direction:column;gap:1px">${it.nome ? `<span style="font-weight:500">${esc(it.nome)}</span>` : ''}<span class="sub">${esc(it.sub || '')}</span></span>
+    </button>`;
+  }).join('');
+  for (const b of caixa.querySelectorAll('button[data-k]')) {
+    b.onclick = () => { fecharMenus(); aoEscolher(itens[+b.dataset.k]); };
   }
 }
+function alternar(botao, caixa) {
+  const abrir = caixa.classList.contains('oculto');
+  fecharMenus();
+  if (abrir) { caixa.classList.remove('oculto'); botao.setAttribute('aria-expanded', 'true'); caixa.querySelector('button')?.focus(); }
+}
+function fecharMenus() {
+  for (const [b, c] of [[$('btAcoes'), $('menuAcoes')], [$('btCmds'), $('menuCmds')]]) {
+    c.classList.add('oculto'); b.setAttribute('aria-expanded', 'false');
+  }
+}
+document.addEventListener('click', e => { if (!e.target.closest('.menu-raiz')) fecharMenus(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenus(); });
+$('btAcoes').onclick = () => { montarAcoes(); alternar($('btAcoes'), $('menuAcoes')); };
+$('btCmds').onclick = () => alternar($('btCmds'), $('menuCmds'));
 
-/* ── ações ───────────────────────────────────────────────────── */
-for (const b of document.querySelectorAll('#acoes button')) {
-  b.onclick = async () => {
-    if (ocupado) return;
-    const rota = b.dataset.acao;
-    if (rota === '/api/clear') {
-      await fetch(rota, {method:'POST'});
-      log.innerHTML = '<div class="text-slate-400 italic text-center py-16" id="vazio">Log limpo.</div>';
-      total = 0; ultimo = null; $('contador').textContent = '0';
-      return;
-    }
-    ocupado = true;
-    $('barraFill').classList.remove('hidden');
-    document.querySelectorAll('#acoes button').forEach(x => x.disabled = true);
-    try { await fetch(rota, {method:'POST'}); } finally {
-      setTimeout(() => {
-        ocupado = false;
-        $('barraFill').classList.add('hidden');
-        document.querySelectorAll('#acoes button').forEach(x => x.disabled = false);
-      }, 1500);
-    }
-  };
+let ocupado = false;
+async function rodarAcao(rota, rotulo) {
+  if (ocupado) { aviso('Já há uma ação em andamento.'); return; }
+  ocupado = true;
+  aviso(`${rotulo}: iniciado. Acompanhe no Console.`);
+  try {
+    const r = await (await fetch(rota, {method: 'POST'})).json();
+    if (r && r.ok === false && r.erro) aviso(`${rotulo}: ${r.erro}`);
+  } catch { aviso(`${rotulo}: o painel não respondeu.`); }
+  finally { setTimeout(() => { ocupado = false; }, 1500); }
+}
+function montarAcoes() {
+  const n = {fundo: '#1a2430'};
+  montarMenu($('menuAcoes'), [
+    {nome: 'Gravar firmware', sub: 'compila e grava pela porta serial', icone: 'upload', fundo: '#12305a', f: () => rodarAcao('/api/flash', 'Gravação')},
+    {nome: 'Compilar', sub: 'pio run -e esp32dev', icone: 'wrench', ...n, f: () => rodarAcao('/api/build', 'Compilação')},
+    {nome: 'Rodar testes', sub: 'pio test -e native', icone: 'check', ...n, f: () => rodarAcao('/api/test', 'Testes')},
+    {nome: 'Reiniciar ESP32', sub: 'pulso no pino EN', icone: 'restart', ...n, f: () => rodarAcao('/api/reset', 'Reinício')},
+    {nome: 'Detectar chip', sub: 'esptool chip_id', icone: 'cpu', ...n, f: () => rodarAcao('/api/chip', 'Detecção do chip')},
+    {hr: true},
+    {nome: 'Ler códigos de falha', sub: 'modos 03, 07 e 0A', icone: 'alert', ...n, f: () => { enviar('dtc'); aviso('Lendo os códigos de falha…'); }},
+    lab ? {nome: 'Voltar ao carro', sub: 'Bluetooth volta a mestre', icone: 'car', cor: 'var(--lab)', fundo: 'var(--lab-bg)', f: () => enviar('normal')}
+        : {nome: 'Entrar no laboratório', sub: 'o PC no lugar do carro', icone: 'flask', cor: 'var(--lab)', fundo: 'var(--lab-bg)', f: () => enviar('lab')},
+    {hr: true},
+    {nome: 'Limpar log', sub: 'só a tela; o arquivo fica', icone: 'trash', ...n, f: limparLog},
+  ], it => it.f());
+}
+const n0 = {fundo: '#1a2430'};
+montarMenu($('menuCmds'), [
+  {grupo: 'Operação'},
+  {cmd: 'status', sub: 'estado e configuração', icone: 'info', ...n0},
+  {cmd: 'dtc', sub: 'lê os códigos de falha', icone: 'alert', ...n0},
+  {cmd: 'lab', sub: 'o PC no lugar do carro', icone: 'flask', cor: 'var(--lab)', fundo: 'var(--lab-bg)'},
+  {cmd: 'normal', sub: 'volta ao carro', icone: 'car', ...n0},
+  {grupo: 'Bancada'},
+  {cmd: 'teste', sub: 'autoteste do display', icone: 'monitor', ...n0},
+  {cmd: 'pot', sub: 'leitura do potenciômetro', icone: 'knob', ...n0},
+  {cmd: 'luz', sub: 'leitura do sensor de luz', icone: 'sun', ...n0},
+  {cmd: 'auto', sub: 'display volta à telemetria', icone: 'play', ...n0},
+  {grupo: 'Ajuda'},
+  {cmd: 'ajuda', sub: 'lista todos os comandos', icone: 'help', ...n0},
+], it => { enviar(it.cmd); $('cmd').focus(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-enviar]'); if (b) enviar(b.dataset.enviar); });
+
+/* ── abas ─────────────────────────────────────────────────────── */
+let aba = 'dashboard';
+function trocarAba(nome) {
+  aba = nome;
+  for (const b of document.querySelectorAll('.aba')) {
+    if (b.dataset.aba === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  $('vDash').classList.toggle('oculto', nome !== 'dashboard');
+  $('vDiag').classList.toggle('oculto', nome !== 'diag');
+  $('vConsole').classList.toggle('oculto', nome !== 'console');
+  try { localStorage.setItem('kanri-aba', nome); } catch {}
+  if (nome === 'console' && $('chkAuto').checked) $('log').scrollTop = $('log').scrollHeight;
+  desenhar();
+}
+for (const b of document.querySelectorAll('.aba')) b.onclick = () => trocarAba(b.dataset.aba);
+$('lnkLog').onclick = e => { e.preventDefault(); trocarAba('console'); };
+
+/* ── cabecalho ────────────────────────────────────────────────── */
+const ESTADO = {
+  Polling: ['var(--verde-bg)', 'var(--verde)'], Degraded: ['var(--ambar-bg)', 'var(--ambar)'],
+  Fault: ['var(--vermelho-bg)', 'var(--vermelho)'],
+};
+function desenharCabecalho() {
+  const e = (T.estado && T.estado !== '—') ? T.estado : (S.estado_fw || '—');
+  const [bg, fg] = ESTADO[e] || ['#16202b', '#b7c4d1'];
+  const pe = $('pilEstado'); pe.style.background = bg; pe.style.color = fg; pe.lastElementChild.textContent = e;
+  const pm = $('pilModo');
+  pm.style.background = lab ? 'var(--lab-bg)' : '#16202b'; pm.style.color = lab ? 'var(--lab)' : '#b7c4d1';
+  pm.querySelector('path').setAttribute('d', lab ? I.flask : I.car);
+  pm.lastElementChild.textContent = lab ? 'Laboratório · PC' : (S.modo_fw === 'carro' ? 'Carro' : '—');
+  const partes = [];
+  if (S.versao_fw && S.versao_fw !== '—') partes.push('v' + S.versao_fw);
+  partes.push(S.pausado ? 'porta cedida' : (S.serial_aberta ? (S.porta || '') : 'serial fechada'));
+  if (T.uptime_s) partes.push(durac(T.uptime_s));
+  $('hdMeta').textContent = partes.filter(Boolean).join(' · ');
+  $('hdAlvo').textContent = (T.veiculo && T.veiculo.alvo ? T.veiculo.alvo + ' · ' : '') + 'somente leitura';
+  $('faixaLab').classList.toggle('oculto', !lab);
 }
 
-/* ── dashboard de telemetria ──────────────────────────────────── */
+/* ── dashboard ────────────────────────────────────────────────── */
 
-// Acima desta idade a medida deixa de valer como "atual" — a mesma regra do
+// Acima desta idade a medida deixa de valer como "atual": a mesma regra do
 // firmware (kMaxValueAgeMs). Um valor de 10 s atras mostrado como agora
-// engana tanto quanto um valor inventado.
+// engana tanto quanto um valor inventado. Ver docs/SAFETY.md, secao 2.
 const IDADE_MAX_S = 3;
+const ICONE_PID = {'05': 'thermo', '42': 'zap', '11': 'throttle', '0D': 'speed', '04': 'gauge', '0B': 'gauge', '0F': 'thermo', '10': 'wave', '2F': 'gauge', '46': 'thermo'};
 
-// Faixas de temperatura do 4B11. A cor NUNCA vai sozinha: cada faixa tem
-// rotulo textual, porque em modo claro o amarelo fica abaixo de 3:1 de
-// contraste e a cor por si nao comunicaria nada a quem nao a distingue.
-function statusTemp(c) {
-  if (c >= 105) return {cor: 'var(--st-crit)', texto: 'crítico', icone: '▲'};
-  if (c >= 98)  return {cor: 'var(--st-warn)', texto: 'atenção', icone: '▲'};
-  if (c < 60)   return {cor: 'var(--st-warn)', texto: 'aquecendo', icone: '▴'};
-  return {cor: 'var(--st-good)', texto: 'normal', icone: '●'};
+// Taxa de leituras: diferenca do contador ok= entre batidas do firmware.
+let amostra = null, taxa = null;
+function medirTaxa() {
+  if (!T.ultimo_hb || T.uptime_s == null) return;
+  if (amostra && T.uptime_s > amostra.up) {
+    const r = (T.frames_ok - amostra.ok) / (T.uptime_s - amostra.up);
+    taxa = r >= 0 ? r : null;   // contador voltou = firmware reiniciou
+  }
+  if (!amostra || T.uptime_s !== amostra.up) amostra = {ok: T.frames_ok, up: T.uptime_s};
 }
 
-function fmt(v, casas) {
-  return v.toFixed(casas ?? (Math.abs(v) >= 100 ? 0 : 1));
+function tendencia(serie) {
+  if (serie.length < 4) return '';
+  const vs = serie.slice(-12).map(p => p[1]);
+  const d = vs[vs.length - 1] - vs[0];
+  const faixa = Math.max(...vs) - Math.min(...vs);
+  if (faixa < 1e-6 || Math.abs(d) < faixa * 0.25) return 'estável';
+  return d > 0 ? 'subindo' : 'descendo';
 }
 
-/* Sparkline: uma serie, 2px, sem eixos nem grade pesada. O trabalho dela e
-   mostrar a TENDENCIA; o numero exato ja esta grande logo acima. */
-function sparkline(serie, largura, altura) {
-  if (serie.length < 2) return '';
-  const vs = serie.map(p => p[1]);
+function linhaSerie(serie, larg, alt, janelaS) {
+  const agora = T.agora || Date.now() / 1000;
+  const pts = janelaS ? serie.filter(p => agora - p[0] <= janelaS) : serie;
+  if (pts.length < 2) return null;
+  const vs = pts.map(p => p[1]);
   let min = Math.min(...vs), max = Math.max(...vs);
-  // Serie constante: uma linha reta no meio, em vez de divisao por zero.
   if (max - min < 1e-9) { min -= 1; max += 1; }
-  const pad = (max - min) * 0.12;
-  min -= pad; max += pad;
-
-  const x = i => (i / (serie.length - 1)) * largura;
-  const y = v => altura - ((v - min) / (max - min)) * altura;
-  const pts = serie.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`);
-
-  // Area sob a linha, bem discreta: da volume sem competir com a linha.
-  const area = `M0,${altura} L${pts.join(' L')} L${largura},${altura} Z`;
-  const linha = `M${pts.join(' L')}`;
-  const ult = serie[serie.length - 1];
-
-  return `
-    <svg viewBox="0 0 ${largura} ${altura}" class="w-full" style="height:${altura}px"
-         preserveAspectRatio="none" aria-hidden="true">
-      <path d="${area}" fill="var(--serie)" opacity=".10"/>
-      <path d="${linha}" fill="none" stroke="var(--serie)" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round"
-            vector-effect="non-scaling-stroke"/>
-      <circle cx="${largura}" cy="${y(ult[1]).toFixed(1)}" r="3"
-              fill="var(--serie)"/>
-    </svg>`;
+  const pad = (max - min) * .12; min -= pad; max += pad;
+  const x0 = janelaS ? agora - janelaS : pts[0][0], x1 = janelaS ? agora : pts[pts.length - 1][0];
+  const x = t => ((t - x0) / Math.max(x1 - x0, 1e-6)) * larg;
+  const y = v => alt - ((v - min) / (max - min)) * alt;
+  const p = pts.map(q => `${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`);
+  return {linha: 'M' + p.join(' L'), area: `M${p[0].split(',')[0]},${alt} L${p.join(' L')} L${p[p.length - 1].split(',')[0]},${alt} Z`, ult: p[p.length - 1].split(',')};
 }
 
-function tileHTML(m, agora) {
-  const idade = agora - m.t;
-  const velho = idade > IDADE_MAX_S;
-  const ehTemp = m.pid === '05';
-  const st = ehTemp && !velho ? statusTemp(m.valor) : null;
+function desenharDashboard() {
+  // Saude da ligacao
+  const lg = T.ligacao || {};
+  const agora = T.agora || Date.now() / 1000;
+  $('sLig').textContent = lg.aberta ? 'Conectado' : 'Sem ligação';
+  $('sLig').style.color = lg.aberta ? 'var(--txt)' : 'var(--txt2)';
+  $('sLigSub').textContent = lg.aberta ? `${lab ? 'PC' : 'ELM327'} há ${durac(agora - lg.desde)}` : (lab ? 'esperando o PC abrir a porta' : 'procurando o ELM327');
 
-  const vs = m.serie.map(p => p[1]);
-  const min = vs.length ? Math.min(...vs) : 0;
-  const max = vs.length ? Math.max(...vs) : 0;
+  medirTaxa();
+  const rpm = (T.medidas || []).find(m => m.pid === '0C');
+  $('sTaxa').textContent = taxa == null ? '—' : fmt(taxa, 1);
+  let intervalo = '';
+  if (rpm && rpm.serie.length >= 3) {
+    const u = rpm.serie.slice(-6);
+    intervalo = (u[u.length - 1][0] - u[0][0]) / (u.length - 1);
+  }
+  $('sTaxaSub').textContent = intervalo ? `RPM relida a cada ${fmt(intervalo, 1)} s` : 'respostas boas por segundo';
 
-  return `
-    <article class="tile" ${st ? `style="border-color:${st.cor}44"` : ''}>
-      <div class="flex items-center justify-between gap-2">
-        <span class="rot">${m.nome}</span>
-        ${st ? `<span class="inline-flex items-center gap-1 text-[10px] font-medium"
-                      style="color:${st.cor}">${st.icone} ${st.texto}</span>`
-             : `<span class="text-[10px] text-slate-400 font-mono">${m.pid}</span>`}
-      </div>
+  const ok = T.frames_ok || 0, rej = T.rejeitados || 0;
+  $('sRej').textContent = ok + rej ? fmt(100 * rej / (ok + rej), 1) + '%' : '—';
+  $('sRejSub').textContent = ok + rej ? `${rej} de ${ok + rej} respostas` : 'nenhuma resposta ainda';
 
-      <div class="flex items-baseline gap-1.5">
-        <!-- O numero usa cor de TEXTO, nunca a cor da serie: quem carrega a
-             identidade e o rotulo, e valor colorido vira ruido. -->
-        <span class="font-mono text-3xl font-semibold tabular-nums
-                     ${velho ? 'text-slate-400' : 'text-slate-900 dark:text-white'}">
-          ${velho ? '--' : fmt(m.valor)}
-        </span>
-        <span class="text-[12px] text-slate-500">${velho ? '' : m.unidade}</span>
-      </div>
+  const dt = T.dtcs || {};
+  const lidos = ['gravado', 'pendente', 'permanente'].filter(k => dt[k] !== undefined);
+  const total = lidos.reduce((a, k) => a + dt[k].length, 0);
+  const temErro = T.dtc_erros && Object.keys(T.dtc_erros).length;
+  const q = $('sFalQuad');
+  if (!lidos.length && !temErro) { $('sFal').textContent = 'Não lido'; $('sFal').style.color = 'var(--txt2)'; q.style.background = '#1a2430'; q.style.color = '#b7c4d1'; }
+  else if (total) { $('sFal').textContent = String(total); $('sFal').style.color = 'var(--ambar)'; q.style.background = 'var(--ambar-bg)'; q.style.color = 'var(--ambar)'; }
+  else { $('sFal').textContent = temErro ? 'Incompleto' : 'Nenhuma'; $('sFal').style.color = temErro ? 'var(--ambar)' : 'var(--verde)'; q.style.background = 'var(--verde-bg)'; q.style.color = 'var(--verde)'; }
+  $('sFalSub').textContent = T.dtc_lido_em ? `lido há ${durac(agora - T.dtc_lido_em)}` : 'use Ações › Ler códigos';
 
-      <div class="mt-1">${sparkline(m.serie, 240, 40)}</div>
+  // Rotacao
+  const velho = !rpm || agora - rpm.t > IDADE_MAX_S;
+  $('rpm').textContent = velho ? '--' : Math.round(rpm.valor).toLocaleString('pt-BR');
+  $('rpmSub').textContent = !rpm ? 'aguardando leituras: o firmware precisa estar em Polling'
+    : velho ? `sem leitura há ${durac(agora - rpm.t)}` : '';
+  $('heroi').classList.toggle('lab', lab);
+  const cor = lab ? '#bc8cff' : '#7cc4ff';
+  const c = rpm ? linhaSerie(rpm.serie, 800, 220, 60) : null;
+  $('curva').innerHTML = '<line x1="0" y1="55" x2="800" y2="55" stroke="#1c2631"/><line x1="0" y1="110" x2="800" y2="110" stroke="#1c2631"/><line x1="0" y1="165" x2="800" y2="165" stroke="#1c2631"/>' +
+    (c ? `<path d="${c.area}" fill="${cor}" opacity=".10"/><path d="${c.linha}" fill="none" stroke="${cor}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : '');
 
-      <div class="flex justify-between text-[10px] text-slate-400 font-mono">
-        <span>mín ${vs.length ? fmt(min) : '--'}</span>
-        <span>${velho ? `sem leitura há ${idade.toFixed(0)}s` : `${m.serie.length} leituras`}</span>
-        <span>máx ${vs.length ? fmt(max) : '--'}</span>
-      </div>
-    </article>`;
+  // Eventos
+  const evs = T.eventos || [];
+  const EV = {ok: ['ok', 'var(--verde)', 'var(--verde-bg)'], bt: ['bluetooth', 'var(--azul)', 'var(--azul-bg)'],
+              aviso: ['alert', 'var(--ambar)', 'var(--ambar-bg)'], erro: ['xcircle', 'var(--vermelho)', 'var(--vermelho-bg)'],
+              lab: ['flask', 'var(--lab)', 'var(--lab-bg)'], boot: ['power', '#8b98a5', '#1a2430'], dtc: ['shield', 'var(--azul)', 'var(--azul-bg)']};
+  $('eventos').innerHTML = evs.length ? evs.slice(0, 12).map(e => {
+    const [ic, fg, bg] = EV[e.tipo] || EV.boot;
+    return `<li class="ev"><span class="quad" style="background:${bg};color:${fg}">${icone(ic, 'width:15px;height:15px')}</span>
+      <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>${esc(e.texto)}</span><span class="mono" style="font-size:12px;color:var(--txt3)">${relogio(e.t)}</span></div></li>`;
+  }).join('') : '<li class="sub">Nada ainda. Os eventos aparecem conforme o ESP32 conecta e lê.</li>';
+
+  // Medidas (tudo menos a rotacao, que tem card proprio)
+  const ms = (T.medidas || []).filter(m => m.pid !== '0C');
+  $('medidas').innerHTML = ms.length ? ms.map(m => {
+    const old = agora - m.t > IDADE_MAX_S;
+    const s = linhaSerie(m.serie, 200, 40);
+    const tend = old ? `sem leitura há ${durac(agora - m.t)}` : tendencia(m.serie);
+    return `<div class="card medida">
+      <div style="display:flex;align-items:center;justify-content:space-between"><span class="rot" style="display:inline-flex;align-items:center;gap:8px">${icone(ICONE_PID[m.pid] || 'activity', 'color:var(--azul)')}${esc(m.nome)}</span><span class="chip-pid">PID ${esc(m.pid)}</span></div>
+      <div style="display:flex;align-items:baseline;gap:6px"><span class="valor-medida" style="${old ? 'color:var(--txt3)' : ''}">${old ? '--' : fmt(m.valor)}</span><span style="color:var(--txt2)">${old ? '' : esc(m.unidade)}</span></div>
+      <svg viewBox="0 0 200 40" preserveAspectRatio="none" style="width:100%;height:40px;display:block" aria-hidden="true">${s ? `<path d="${s.linha}" fill="none" stroke="#7cc4ff" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : ''}</svg>
+      <span style="font-size:12px;color:var(--txt2)">${esc(tend || `${m.serie.length} leituras`)}</span></div>`;
+  }).join('') : '<div class="card vazio" style="flex:1">Nenhuma medida ainda. Elas aparecem quando o firmware entra em Polling.</div>';
 }
 
-// Guarda quantas leituras cada medida tinha na atualizacao anterior. E assim
-// que sabemos que CHEGOU dado novo, mesmo quando o valor e identico — o caso
-// do carro parado, em que rotacao e velocidade ficam em 0 o tempo todo.
-const ultimaContagem = {};
+/* ── diagnostico ──────────────────────────────────────────────── */
+const DTC_TIPOS = [
+  {chave: 'gravado', nome: 'Gravados', explica: 'Falhas confirmadas, que acendem a luz do motor', modo: '03'},
+  {chave: 'pendente', nome: 'Pendentes', explica: 'Detectadas uma vez, ainda não confirmadas', modo: '07'},
+  {chave: 'permanente', nome: 'Permanentes', explica: 'Só somem quando a própria ECU confirma o reparo', modo: '0A'},
+];
+const MONITORES = [
+  ['Falha de ignição', 'cilindro que deixa de queimar a mistura'], ['Sistema de combustível', 'correção da mistura ar/combustível'],
+  ['Componentes', 'sensores e atuadores do motor'], ['Catalisador', 'eficiência na limpeza dos gases'],
+  ['Sistema EVAP', 'vazamento de vapor de combustível'], ['Sonda de oxigênio', 'resposta da sonda lambda'],
+  ['Aquecedor da sonda', 'aquecimento da sonda lambda'], ['EGR / VVT', 'recirculação de gases e comando variável'],
+];
+$('monitores').innerHTML = MONITORES.map(([n, t]) =>
+  `<li><span style="flex:0 0 220px;font-weight:500">${n}</span><span style="flex:1 1 280px;font-size:13px;color:var(--txt2)">${t}</span>
+   <span style="flex:0 0 120px;display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;font-size:13px;color:var(--txt3)"><span class="ponto" style="width:7px;height:7px"></span>não lido</span></li>`).join('');
 
-async function atualizarDashboard() {
-  if (abaAtual !== 'dashboard') return;
-  let d;
-  try { d = await (await fetch('/api/telemetry')).json(); } catch { return; }
+function desenharDiag() {
+  const agora = T.agora || Date.now() / 1000;
+  $('diagQuando').textContent = T.dtc_lido_em ? `O que a ECU tem a dizer. Última leitura há ${durac(agora - T.dtc_lido_em)}.` : 'O que a ECU tem a dizer. Ainda não lido nesta sessão.';
 
-  const tem = d.medidas.length > 0;
-  $('semDados').classList.toggle('hidden', tem);
+  // Veiculo: so o que o firmware relata. O resto fica dito como "nao lido",
+  // em vez de um numero inventado.
+  const v = T.veiculo || {};
+  const m = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(v.alvo || '');
+  $('vNome').textContent = m ? m[1] : (v.alvo || 'Veículo não informado');
+  $('vSub').textContent = m ? `motor ${m[2]} · alvo configurado no firmware` : 'o firmware relata o alvo no boot';
+  const pil = [];
+  if (v.tensao_v != null) pil.push(`<span class="pilula mono">${fmt(v.tensao_v, 1)} V no conector</span>`);
+  pil.push(lab ? '<span class="pilula" style="background:var(--lab-bg);color:var(--lab)">dados do PC</span>' : `<span class="pilula">${(T.ligacao || {}).aberta ? 'ELM327 conectado' : 'ELM327 desconectado'}</span>`);
+  $('vPilulas').innerHTML = pil.join('');
+  const ficha = [
+    ['VIN', 'não lido', 'modo 09 · PID 02 · ainda não implementado'],
+    ['Calibração', 'não lido', 'modo 09 · PID 04 · ainda não implementado'],
+    ['PIDs suportados', v.pids_suportados != null ? `${v.pids_suportados} PIDs` : 'não lido', 'modo 01 · PIDs 00, 20 e 40'],
+    ['Último reset', v.reset || '—', 'motivo relatado pelo ESP32 no boot'],
+  ];
+  $('vFicha').innerHTML = ficha.map(([r, val, f]) => `<div><dt>${r}</dt><dd style="${/não lido|—/.test(val) ? 'color:var(--txt3)' : ''}">${esc(val)}</dd><span style="font-size:12px;color:var(--txt3)">${f}</span></div>`).join('');
 
-  let chegouAlgo = false;
-  let totalLeituras = 0;
-  for (const m of d.medidas) {
-    totalLeituras += m.serie.length;
-    if (ultimaContagem[m.pid] !== undefined &&
-        m.serie.length !== ultimaContagem[m.pid]) chegouAlgo = true;
-    ultimaContagem[m.pid] = m.serie.length;
-  }
-
-  // Vivo = houve leitura nos ultimos segundos. Nao basta o valor ser recente:
-  // o que importa e se o firmware CONTINUA lendo.
-  const maisNovo = d.medidas.reduce((a, m) => Math.max(a, m.t), 0);
-  const idade = maisNovo ? d.agora - maisNovo : Infinity;
-  const vivo = idade < IDADE_MAX_S;
-
-  $('pulso').className = 'w-1.5 h-1.5 rounded-full ' +
-    (vivo ? 'bg-good shadow-[0_0_6px] shadow-good' : 'bg-bad');
-  if (chegouAlgo) {
-    $('pulso').classList.add('animate-bump');
-    setTimeout(() => $('pulso').classList.remove('animate-bump'), 500);
-  }
-  $('lblVivo').textContent = vivo
-    ? `lendo o carro — última há ${idade.toFixed(1)}s`
-    : (maisNovo ? `parou de ler há ${idade.toFixed(0)}s` : 'aguardando dados');
-  $('lblVivo').className = vivo ? 'text-good' : 'text-slate-500';
-
-  $('infoFw').textContent = d.estado && d.estado !== '—'
-    ? `${d.estado} · ${d.frames_ok} ok · ${d.rejeitados} rejeitadas · ${d.uptime_s}s no ar`
-    : '';
-  $('infoContagem').textContent = totalLeituras ? `${totalLeituras} pontos` : '';
-
-  $('tiles').innerHTML = d.medidas.map(m => tileHTML(m, d.agora)).join('');
-
-  document.querySelector('#tabela tbody').innerHTML = d.medidas.map(m => {
-    const vs = m.serie.map(p => p[1]);
-    const idade = (d.agora - m.t).toFixed(1);
-    return `<tr class="border-t border-slate-100 dark:border-base-700">
-      <td class="py-1.5 pr-4 font-sans">${m.nome}</td>
-      <td class="py-1.5 pr-4 text-slate-400">${m.pid}</td>
-      <td class="py-1.5 pr-4 text-right">${fmt(m.valor)} ${m.unidade}</td>
-      <td class="py-1.5 pr-4 text-right text-slate-500">${vs.length ? fmt(Math.min(...vs)) : '--'}</td>
-      <td class="py-1.5 pr-4 text-right text-slate-500">${vs.length ? fmt(Math.max(...vs)) : '--'}</td>
-      <td class="py-1.5 pr-4 text-right text-slate-500">${m.serie.length}</td>
-      <td class="py-1.5 text-slate-500">${idade}s</td>
-    </tr>`;
+  // Codigos: tres estados que nao podem ser confundidos.
+  //   ausente -> ainda nao perguntamos;  vazia -> a ECU disse "nenhum";  erro -> nao sabemos
+  $('dtcCards').innerHTML = DTC_TIPOS.map(t => {
+    const lista = (T.dtcs || {})[t.chave], erro = (T.dtc_erros || {})[t.chave];
+    let corpo, borda = 'var(--borda)';
+    if (erro) { corpo = `<div class="dtc-neutro" style="color:var(--ambar)">Não foi possível ler: ${esc(erro)}</div>`; borda = '#4a3812'; }
+    else if (lista === undefined) corpo = '<div class="dtc-neutro">Ainda não consultado. Use "Ler agora".</div>';
+    else if (!lista.length) corpo = `<div class="dtc-ok">${icone('ok')}Nenhum código</div>`;
+    else { borda = '#4a3812'; corpo = lista.map(c => `<div class="dtc-cod"><span class="mono" style="font-size:18px;font-weight:700;color:var(--ambar)">${esc(c)}</span></div>`).join(''); }
+    return `<div class="card dtc" style="border-color:${borda}">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+        <div style="display:flex;flex-direction:column;gap:2px"><span class="disp" style="font-size:17px;font-weight:600">${t.nome}</span><span style="font-size:12px;color:var(--txt2)">${t.explica}</span></div>
+        <span class="chip-pid" style="flex:none">modo ${t.modo}</span></div>${corpo}</div>`;
   }).join('');
 }
 
-/* ── diagnóstico ──────────────────────────────────────────────── */
-
-const DTC_TIPOS = [
-  {chave: 'gravado',    titulo: 'Gravados',    nota: 'acenderam a luz'},
-  {chave: 'pendente',   titulo: 'Pendentes',   nota: 'ainda não confirmados'},
-  {chave: 'permanente', titulo: 'Permanentes', nota: 'só a ECU apaga'},
+/* ── console: log ao vivo ─────────────────────────────────────── */
+const FILTROS = [
+  {cat: 'estado', nome: 'estado', cor: '#7cc4ff', icone: 'git', on: 1},
+  {cat: 'retry', nome: 'retry', cor: '#f0b54a', icone: 'restart', on: 1},
+  {cat: 'bluetooth', nome: 'bluetooth', cor: '#b7c4d1', icone: 'bluetooth', on: 1},
+  {cat: 'cmd', nome: 'comandos', cor: '#d2b5ff', icone: 'terminal', on: 1},
+  {cat: 'auditoria', nome: 'auditoria', cor: '#8b98a5', icone: 'shield', on: 1},
+  {cat: 'serial', nome: 'firmware', cor: '#e6edf3', icone: 'cpu', on: 1},
+  {cat: 'display', nome: 'display', cor: '#6e7b88', icone: 'monitorOff', on: 0},
+  {cat: 'batida', nome: 'batida', cor: '#6e7b88', icone: 'heart', on: 0},
 ];
+// Categorias que caem num filtro de outro nome.
+const GRUPO = {info: 'cmd', ok: 'cmd', erro: 'cmd', sistema: 'serial'};
+const COR_CAT = {estado: '#7cc4ff', retry: '#f0b54a', bluetooth: '#b7c4d1', cmd: '#d2b5ff', info: '#7cc4ff', ok: '#7ee08a', erro: '#ff7b72', auditoria: '#8b98a5', sistema: '#7cc4ff', serial: '#c9d4df', display: '#4d5966', batida: '#4d5966'};
+const ligado = {};
+$('filtros').innerHTML = FILTROS.map(f => {
+  ligado[f.cat] = f.on;
+  return `<button type="button" class="filtro" data-cat="${f.cat}" aria-pressed="${f.on ? 'true' : 'false'}" style="--c:${f.cor}">${icone(f.icone, 'width:13px;height:13px')}${f.nome}</button>`;
+}).join('');
+for (const b of document.querySelectorAll('.filtro')) {
+  b.onclick = () => {
+    ligado[b.dataset.cat] = ligado[b.dataset.cat] ? 0 : 1;
+    b.setAttribute('aria-pressed', ligado[b.dataset.cat] ? 'true' : 'false');
+    for (const l of $('log').children) if (l.dataset.cat) l.classList.toggle('oculto', !visivel(l.dataset.cat));
+    if ($('chkAuto').checked) $('log').scrollTop = $('log').scrollHeight;
+  };
+}
+const visivel = cat => ligado[GRUPO[cat] || cat] !== 0;
 
-function cardDtc(t, lista, erro) {
-  // Tres estados bem diferentes, e confundi-los levaria a conclusao errada:
-  //   ausente -> ainda nao perguntamos
-  //   vazia   -> a ECU respondeu "nenhum"  (boa noticia)
-  //   erro    -> nao conseguimos ler       (nao sabemos)
-  let corpo, cor;
-  if (erro) {
-    cor = 'var(--st-warn)';
-    corpo = `<div class="text-[12px]" style="color:${cor}">▲ não foi possível ler</div>`;
-  } else if (lista === undefined) {
-    cor = '';
-    corpo = '<div class="text-[12px] text-slate-400">ainda não consultado</div>';
-  } else if (lista.length === 0) {
-    cor = 'var(--st-good)';
-    corpo = `<div class="text-[12px]" style="color:${cor}">● nenhum código</div>`;
-  } else {
-    cor = 'var(--st-crit)';
-    corpo = lista.map(c =>
-      `<div class="font-mono text-lg font-semibold text-slate-900 dark:text-white">${c}</div>`
-    ).join('');
+let total = 0, ultimo = null, grudado = true;
+function hora(t) { const d = new Date(t * 1000); return d.toLocaleTimeString('pt-BR', {hour12: false}) + '.' + String(d.getMilliseconds()).padStart(3, '0'); }
+function addLinha(ev) {
+  const cat = ev.cat || ev.tipo;
+  $('logVazio')?.remove();
+  // Repeticoes seguidas viram um contador: a moldura do display e a batida
+  // gerariam dezenas de linhas identicas e o que importa sumiria.
+  if (ultimo && ultimo.texto === ev.texto && ultimo.cat === cat) {
+    ultimo.n++; ultimo.badge.textContent = '×' + ultimo.n; ultimo.badge.classList.remove('oculto'); return;
   }
-
-  return `<article class="tile" ${cor ? `style="border-color:${cor}44"` : ''}>
-      <div class="flex items-center justify-between gap-2">
-        <span class="rot">${t.titulo}</span>
-        <span class="text-[10px] text-slate-400">${t.nota}</span>
-      </div>
-      <div class="mt-1 space-y-0.5">${corpo}</div>
-    </article>`;
+  const row = document.createElement('div');
+  row.className = 'l'; row.dataset.cat = cat;
+  if (!visivel(cat)) row.classList.add('oculto');
+  const h = document.createElement('span'); h.className = 'h'; h.textContent = hora(ev.t);
+  const t = document.createElement('span'); t.className = 't'; t.textContent = ev.texto; t.style.color = COR_CAT[cat] || '#c9d4df';
+  const n = document.createElement('span'); n.className = 'n oculto';
+  row.append(h, t, n);
+  $('log').appendChild(row);
+  ultimo = {texto: ev.texto, cat, n: 1, badge: n};
+  $('contador').textContent = ++total;
+  while ($('log').children.length > 1500) $('log').removeChild($('log').firstChild);
+  if ($('chkAuto').checked && grudado) $('log').scrollTop = $('log').scrollHeight;
+  else if (!grudado && aba === 'console') $('btFim').classList.remove('oculto');
+}
+$('log').addEventListener('scroll', () => {
+  const l = $('log'); grudado = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+  if (grudado) $('btFim').classList.add('oculto');
+});
+$('btFim').onclick = () => { $('log').scrollTop = $('log').scrollHeight; grudado = true; $('btFim').classList.add('oculto'); };
+async function limparLog() {
+  try { await fetch('/api/clear', {method: 'POST'}); } catch {}
+  $('log').innerHTML = '<div class="vazio" id="logVazio">Log limpo. O arquivo em logs/ continua inteiro.</div>';
+  total = 0; ultimo = null; $('contador').textContent = '0';
 }
 
-async function atualizarDiag() {
-  if (abaAtual !== 'diag') return;
-  let d;
-  try { d = await (await fetch('/api/telemetry')).json(); } catch { return; }
-
-  $('dtcCards').innerHTML = DTC_TIPOS
-    .map(t => cardDtc(t, d.dtcs?.[t.chave], d.dtc_erros?.[t.chave]))
-    .join('');
-
-  $('dtcQuando').textContent = d.dtc_lido_em
-    ? 'lido há ' + Math.round(d.agora - d.dtc_lido_em) + 's'
-    : 'ainda não consultado';
+function conectar() {
+  const es = new EventSource('/api/stream');
+  es.onmessage = e => addLinha(JSON.parse(e.data));
 }
 
-$('btLerDtc').onclick = async () => {
-  await fetch('/api/send', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({linha: 'dtc'}),
-  });
-};
-
-/* ── abas ─────────────────────────────────────────────────────── */
-let abaAtual = 'dashboard';
-
-function trocarAba(nome) {
-  abaAtual = nome;
-  for (const b of document.querySelectorAll('.aba')) {
-    if (b.dataset.aba === nome) b.setAttribute('data-ativa', '');
-    else b.removeAttribute('data-ativa');
-  }
-  $('painelDash').classList.toggle('hidden', nome !== 'dashboard');
-  $('painelDiag').classList.toggle('hidden', nome !== 'diag');
-  $('painelLog').classList.toggle('hidden', nome !== 'console');
-  try { localStorage.setItem('kanri-aba', nome); } catch {}
-  if (nome === 'dashboard') atualizarDashboard();
-  else if (nome === 'diag') atualizarDiag();
-  else if ($('chkAuto').checked) log.scrollTop = log.scrollHeight;
-}
-
-for (const b of document.querySelectorAll('.aba')) {
-  b.onclick = () => trocarAba(b.dataset.aba);
-}
-
-/* ── console de comandos ──────────────────────────────────────── */
-const historico = [];
-let hpos = -1;
-
-$('formCmd').onsubmit = async e => {
+/* ── console: comando ─────────────────────────────────────────── */
+const historico = []; let hpos = -1;
+$('formCmd').onsubmit = e => {
   e.preventDefault();
   const linha = $('cmd').value.trim();
   if (!linha) return;
-  historico.unshift(linha);
-  if (historico.length > 50) historico.pop();
-  hpos = -1;
+  historico.unshift(linha); if (historico.length > 50) historico.pop(); hpos = -1;
   $('cmd').value = '';
-  await fetch('/api/send', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({linha}),
-  });
+  enviar(linha);
 };
-
 // Seta para cima/baixo percorre o historico, como num terminal.
 $('cmd').onkeydown = e => {
-  if (e.key === 'ArrowUp' && historico.length) {
-    e.preventDefault();
-    hpos = Math.min(hpos + 1, historico.length - 1);
-    $('cmd').value = historico[hpos];
-  } else if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    hpos = Math.max(hpos - 1, -1);
-    $('cmd').value = hpos >= 0 ? historico[hpos] : '';
-  }
+  if (e.key === 'ArrowUp' && historico.length) { e.preventDefault(); hpos = Math.min(hpos + 1, historico.length - 1); $('cmd').value = historico[hpos]; }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); hpos = Math.max(hpos - 1, -1); $('cmd').value = hpos >= 0 ? historico[hpos] : ''; }
 };
 
-/* ── tema ────────────────────────────────────────────────────── */
-const raiz = document.documentElement;
-try { if (localStorage.getItem('kanri-tema') === 'light') raiz.classList.remove('dark'); } catch {}
-$('btTema').onclick = () => {
-  raiz.classList.toggle('dark');
-  try { localStorage.setItem('kanri-tema', raiz.classList.contains('dark') ? 'dark' : 'light'); } catch {}
-};
+function desenharConexao() {
+  const it = [
+    ['Porta', S.porta || 'não detectada', 'usb', S.porta ? ['var(--azul)', 'var(--azul-bg)'] : ['var(--ambar)', 'var(--ambar-bg)']],
+    ['Serial', S.pausado ? 'cedida a outro comando' : S.serial_aberta ? `aberta · ${S.baud}` : 'fechada (outro programa com a porta?)', 'wave',
+      S.serial_aberta && !S.pausado ? ['var(--verde)', 'var(--verde-bg)'] : ['var(--ambar)', 'var(--ambar-bg)']],
+    ['PlatformIO', S.pio ? 'encontrado' : 'não encontrado', 'cpu', S.pio ? ['var(--verde)', 'var(--verde-bg)'] : ['var(--ambar)', 'var(--ambar-bg)']],
+    ['Firmware', S.versao_fw && S.versao_fw !== '—' ? 'v' + S.versao_fw : 'versão não vista (reinicie o ESP32)', 'git', ['var(--azul)', 'var(--azul-bg)']],
+    ['Log em arquivo', S.log_arquivo || 'desligado', 'file', ['#b7c4d1', '#1a2430']],
+  ];
+  $('conexao').innerHTML = it.map(([r, v, ic, [fg, bg]]) =>
+    `<div class="con-item"><span class="quad" style="background:${bg};color:${fg}">${icone(ic, 'width:15px;height:15px')}</span>
+     <div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:12px;color:var(--txt2)">${r}</span><span class="mono" style="font-size:13px;overflow-wrap:anywhere">${esc(v)}</span></div></div>`).join('');
+}
+
+/* ── laco de atualizacao ──────────────────────────────────────── */
+function desenhar() {
+  lab = (T.modo || S.modo_fw) === 'lab';
+  desenharCabecalho();
+  if (aba === 'dashboard') desenharDashboard();
+  else if (aba === 'diag') desenharDiag();
+  else desenharConexao();
+}
+async function atualizar() {
+  try {
+    const [s, t] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/telemetry').then(r => r.json())]);
+    S = s; T = t;
+  } catch {
+    S = {}; $('hdMeta').textContent = 'painel fora do ar';
+    return;
+  }
+  desenhar();
+}
 
 conectar();
-status();
-setInterval(status, 1000);
-
-// O dashboard tem seu proprio timer. Sem ele, os tiles so se atualizavam ao
-// trocar de aba — pareciam corretos e congelados ao mesmo tempo.
-setInterval(atualizarDashboard, 1000);
-setInterval(atualizarDiag, 2000);
-
 let abaSalva = 'dashboard';
 try { abaSalva = localStorage.getItem('kanri-aba') || 'dashboard'; } catch {}
-trocarAba(abaSalva);
+trocarAba(['dashboard', 'diag', 'console'].includes(abaSalva) ? abaSalva : 'dashboard');
+atualizar();
+setInterval(atualizar, 1000);
 </script>
 </body>
 </html>
