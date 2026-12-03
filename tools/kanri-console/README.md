@@ -18,24 +18,49 @@ Python, PlatformIO): ver [CONTRIBUTING](../../CONTRIBUTING.md#windows).
 
 ## O que ele mostra
 
-| Painel | Conteúdo |
+Três abas, com o mesmo cabeçalho: estado do firmware, modo (carro ou
+laboratório), versão, porta, tempo ligado e o menu **Ações**.
+
+| Aba | Conteúdo |
 |---|---|
-| **Conexão** | Porta serial detectada, se está aberta, e qual chip respondeu |
-| **Estado do firmware** | O estado atual da máquina de estados, lido dos logs em tempo real (`Boot`, `Degraded`, `Polling`…) |
-| **Retentativas** | Número da tentativa e intervalo do backoff |
-| **Log ao vivo** | Saída serial com carimbo de tempo, colorida por tipo de linha |
+| **Dashboard** | Saúde da ligação (Bluetooth, leituras por segundo, respostas rejeitadas, códigos de falha), a **rotação** em destaque com a curva dos últimos 60 s, os **eventos** em frases legíveis e as demais medidas com tendência |
+| **Diagnóstico** | Veículo (o alvo do firmware, tensão no conector, PIDs suportados, motivo do último reset), códigos de falha gravados, pendentes e permanentes, e a lista dos monitores de prontidão |
+| **Console** | Log ao vivo com filtros por tipo, o campo de comando com o menu **Comandos** e o estado da conexão |
+
+**Só dado real.** Todo número vem de uma linha que o firmware mandou. O que o
+firmware ainda não lê (VIN, calibração, monitores de prontidão) aparece como
+"não lido", e não como um valor de exemplo. Uma medida sem leitura há mais de
+3 s vira `--`, a mesma regra do firmware.
+
+Os **eventos** ("Canal Bluetooth aberto com o ELM327", "ECU respondeu") são
+montados pelo servidor a partir do log. Uma tentativa de conexão que falha não
+vira aviso: só a perda de uma ligação que estava aberta.
 
 ## O que ele faz
 
-| Botão | Comando por baixo |
+Menu **Ações**, no cabeçalho:
+
+| Item | Comando por baixo |
 |---|---|
 | **Gravar firmware** | `pio run -e esp32dev -t upload` |
-| **Reiniciar** | Pulso DTR/RTS na serial (mesmo reset do botão EN) |
 | **Compilar** | `pio run -e esp32dev` |
 | **Rodar testes** | `pio test -e native` |
+| **Reiniciar ESP32** | Pulso DTR/RTS na serial (mesmo reset do botão EN) |
 | **Detectar chip** | `esptool chip_id` |
+| **Ler códigos de falha** | manda `dtc` ao firmware |
+| **Entrar no laboratório / Voltar ao carro** | manda `lab` / `normal` |
+| **Limpar log** | limpa a tela; o arquivo em `logs/` continua inteiro |
 
-A saída de cada comando aparece no mesmo log, ao vivo.
+A saída de cada comando aparece no log, ao vivo, e o resultado vira um evento.
+
+## Visual
+
+Tema escuro de instrumento, com cor só onde tem significado: verde operando,
+âmbar atenção, vermelho falha, azul dado, violeta laboratório. É CSS e JS
+puros, sem framework e sem nada da internet, porque o painel precisa
+funcionar na garagem e no carro. As fontes do design (Inter, Space Grotesk,
+JetBrains Mono) são usadas se estiverem instaladas; senão, caem nas do
+sistema.
 
 ## O detalhe que faz funcionar: a porta é exclusiva
 
@@ -108,16 +133,16 @@ justamente porque o acesso é restrito à sua própria máquina.
 
 **Não mude o bind para `0.0.0.0`** sem colocar autenticação antes.
 
-## Por que o log filtra "display" por padrão
+## Por que o log filtra "display" e "batida" por padrão
 
 O `SerialDisplay` do firmware redesenha a moldura da tela a cada 500 ms — são
-sete linhas ASCII por ciclo. Sem filtro, elas afogam as linhas que importam
-(`[estado]`, `[retry]`).
+sete linhas ASCII por ciclo. A batida `[hb]` sai a cada 3 s. Sem filtro, as
+duas afogam as linhas que importam (`[estado]`, `[retry]`).
 
-O servidor classifica cada linha e o painel deixa a categoria `display`
-desligada por padrão. Ligue no chip `display` se quiser ver a tela como ela
-aparece no monitor serial. Linhas idênticas consecutivas também são agrupadas
-com um contador `×N`.
+O servidor classifica cada linha (estado, retry, bluetooth, comandos,
+auditoria, firmware, display, batida), e o painel deixa `display` e `batida`
+desligadas por padrão. Ligue no filtro se quiser vê-las. Linhas idênticas
+consecutivas também são agrupadas com um contador `×N`.
 
 ## Backoff na reconexão da serial
 

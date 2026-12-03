@@ -7,6 +7,34 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Modificado
+- **Kanri Console redesenhado.** Tema escuro de instrumento automotivo, com
+  identidade própria do Kanri e cor só com significado (verde operando, âmbar
+  atenção, vermelho falha, azul dado, violeta laboratório). São três abas com
+  o mesmo cabeçalho, e as ações (gravar, compilar, testes, reiniciar, ler
+  falhas, laboratório) ficam num menu **Ações** no cabeçalho, em vez de uma
+  coluna fixa:
+  - **Dashboard:** saúde da ligação (Bluetooth conectado há quanto tempo,
+    leituras por segundo, respostas rejeitadas, códigos de falha), a
+    **rotação** em destaque com a curva dos últimos 60 s, **eventos** em
+    frases legíveis e as demais medidas com tendência.
+  - **Diagnóstico:** veículo (alvo do firmware, tensão no conector, PIDs
+    suportados, motivo do último reset), códigos de falha e a lista dos
+    monitores de prontidão.
+  - **Console:** log com filtros novos (bluetooth, auditoria, batida), o menu
+    **Comandos** com ícones e o estado da conexão.
+
+  **Só dado real.** O que o firmware ainda não lê (VIN, calibração, monitores
+  de prontidão) aparece como "não lido". A barra de LEDs do contagiro ficou de
+  fora: o firmware não tem uma regra de RPM para LEDs, e desenhar uma seria
+  inventar. Os eventos são montados pelo servidor a partir do log, e uma
+  tentativa de conexão que falha não vira aviso, só a perda de uma ligação
+  que estava aberta.
+
+  CSS e JS puros: o Tailwind embutido (`vendor/tailwind.js`) saiu, e o painel
+  continua sem depender de internet. O seletor de tema claro também saiu: o
+  painel agora é só escuro.
+
 ### Corrigido
 - **Kanri Console no Windows: sem traceback quando uma aba do navegador
   fecha ou recarrega.** Cada aba mantém uma conexão aberta para receber o log
