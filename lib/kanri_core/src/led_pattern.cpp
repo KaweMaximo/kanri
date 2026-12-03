@@ -47,8 +47,10 @@ LedPattern pattern_for(AppState state) {
 LedPattern pattern_for(AppState state, bool lab) {
   if (lab) {
     // "Tum-tum": o heartbeat do carro e UMA batida a cada 2 s; no
-    // laboratorio sao DUAS. Mesmo ciclo de 2 s, para o olho comparar direto.
-    if (state == AppState::Polling) return {60, 140, 2, 1740};
+    // laboratorio sao DUAS. Mesmo ciclo de 2 s, para o olho comparar direto:
+    // 2 x (60 + 140) + 1600 = 2000 ms. (A primeira versao usou 1740 de pausa,
+    // esquecendo os 140 ms entre as batidas; o teste do ciclo pegou.)
+    if (state == AppState::Polling) return {60, 140, 2, 1600};
     // Esperando o PC: duas piscadas longas e pausa. O "degradado" do carro e
     // um pisca simetrico e continuo; este tem grupo e pausa, e se distingue
     // dos estados de conexao (piscadas curtas de 80 ms) pela duracao.
