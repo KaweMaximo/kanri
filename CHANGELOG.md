@@ -8,6 +8,16 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Adicionado
+- **O LED de status mostra quando o ESP32 está no laboratório.** A placa só
+  tem um LED azul (não dá para acender roxo), então o laboratório se distingue
+  pelo **ritmo**. Operando, o carro faz "tum" (1 batida curta a cada 2 s) e
+  o laboratório faz **"tum-tum"** (2 batidas no mesmo ciclo). Esperando o PC,
+  são **2 piscadas longas** e uma pausa, no lugar do pisca simétrico do
+  "degradado". Os estados de conexão (2, 3 e 4 piscadas) ficam iguais, porque
+  duram segundos e mostram o progresso. Um teste exige que nenhum padrão do
+  laboratório seja igual a um padrão do carro: senão, olhar o LED não diria de
+  onde vêm os números.
+
 - **Emulador de ELM327 + ECU do 4B11** (`tools/kanri-emulador/`), calibrado
   pela **captura real** de 02/12/2026. É o PC fazendo o papel do adaptador e do
   carro no modo laboratório. Há três cenários tirados da captura (partida a

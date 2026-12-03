@@ -11,6 +11,8 @@
 
 #include <unity.h>
 
+#include <initializer_list>
+
 #include "kanri_core/led_pattern.h"
 
 using kanri::core::AppState;
@@ -225,6 +227,83 @@ void test_padrao_sobrevive_ao_overflow_do_contador(void) {
                         led_should_be_on(AppState::ScanningAdapter, decorrido));
 }
 
+// ---------------------------------------------------------------------------
+//  MODO LABORATORIO: o mesmo LED, com outro sotaque
+// ---------------------------------------------------------------------------
+
+static bool iguais(const LedPattern& a, const LedPattern& b) {
+  return a.pulse_on_ms == b.pulse_on_ms && a.pulse_off_ms == b.pulse_off_ms &&
+         a.pulse_count == b.pulse_count && a.rest_ms == b.rest_ms;
+}
+
+static int contar_piscadas_lab(AppState estado, std::uint32_t janela_ms) {
+  int piscadas = 0;
+  bool anterior = false;
+  for (std::uint32_t t = 0; t < janela_ms; ++t) {
+    const bool agora = led_should_be_on(estado, true, t);
+    if (agora && !anterior) ++piscadas;
+    anterior = agora;
+  }
+  return piscadas;
+}
+
+// Fora do laboratorio, nada muda: cada estado tem o mesmo padrao de antes.
+void test_fora_do_laboratorio_nada_muda(void) {
+  for (const AppState e : kTodosEstados) {
+    TEST_ASSERT_TRUE(iguais(pattern_for(e), pattern_for(e, false)));
+    for (std::uint32_t t = 0; t < 5000; t += 7) {
+      TEST_ASSERT_EQUAL(led_should_be_on(e, t), led_should_be_on(e, false, t));
+    }
+  }
+}
+
+// Operando no laboratorio: "tum-tum", duas batidas no mesmo ciclo de 2 s do
+// heartbeat do carro (que e uma so).
+void test_laboratorio_operando_e_tum_tum(void) {
+  TEST_ASSERT_EQUAL_INT(2, contar_piscadas_lab(AppState::Polling, 2000));
+  TEST_ASSERT_EQUAL_INT(1, contar_piscadas(AppState::Polling, 2000));
+  TEST_ASSERT_EQUAL_UINT32(2000, pattern_cycle_ms(pattern_for(AppState::Polling, true)));
+}
+
+// Esperando o PC: duas piscadas LONGAS. Longas o bastante para nao serem
+// confundidas com as piscadas de conexao (80 ms).
+void test_laboratorio_esperando_sao_duas_piscadas_longas(void) {
+  const LedPattern p = pattern_for(AppState::Degraded, true);
+  TEST_ASSERT_EQUAL_UINT8(2, p.pulse_count);
+  TEST_ASSERT_TRUE(p.pulse_on_ms >= 300);
+  TEST_ASSERT_TRUE(p.rest_ms > 0);
+}
+
+// A REGRA: nenhum padrao do laboratorio pode ser igual a um padrao do carro.
+// Se fosse, olhar o LED nao diria se os numeros vem do carro ou do PC.
+void test_laboratorio_nunca_imita_um_padrao_do_carro(void) {
+  for (const AppState lab : {AppState::Polling, AppState::Degraded}) {
+    const LedPattern p = pattern_for(lab, true);
+    for (const AppState carro : kTodosEstados) {
+      TEST_ASSERT_FALSE(iguais(p, pattern_for(carro)));
+    }
+  }
+  TEST_ASSERT_FALSE(iguais(pattern_for(AppState::Polling, true),
+                           pattern_for(AppState::Degraded, true)));
+}
+
+// Os estados de conexao seguem iguais no laboratorio: duram segundos e
+// continuam contando o progresso (2, 3, 4 piscadas).
+void test_laboratorio_mantem_o_progresso_da_conexao(void) {
+  for (const AppState e : {AppState::ConnectingAdapter, AppState::InitializingElm,
+                           AppState::ConnectingVehicle, AppState::Fault}) {
+    TEST_ASSERT_TRUE(iguais(pattern_for(e), pattern_for(e, true)));
+  }
+}
+
+// Estado corrompido continua apagado, com ou sem laboratorio.
+void test_laboratorio_estado_corrompido_continua_apagado(void) {
+  const auto corrompido = static_cast<AppState>(99);
+  for (std::uint32_t t = 0; t < 3000; t += 13) {
+    TEST_ASSERT_FALSE(led_should_be_on(corrompido, true, t));
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_procurando_pisca_rapido_e_continuo);
@@ -241,5 +320,11 @@ int main() {
   RUN_TEST(test_estado_corrompido_deixa_o_led_apagado);
   RUN_TEST(test_padroes_degenerados_nao_quebram);
   RUN_TEST(test_padrao_sobrevive_ao_overflow_do_contador);
+  RUN_TEST(test_fora_do_laboratorio_nada_muda);
+  RUN_TEST(test_laboratorio_operando_e_tum_tum);
+  RUN_TEST(test_laboratorio_esperando_sao_duas_piscadas_longas);
+  RUN_TEST(test_laboratorio_nunca_imita_um_padrao_do_carro);
+  RUN_TEST(test_laboratorio_mantem_o_progresso_da_conexao);
+  RUN_TEST(test_laboratorio_estado_corrompido_continua_apagado);
   return UNITY_END();
 }

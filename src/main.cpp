@@ -364,7 +364,8 @@ kanri::core::AppEvent load_configuration() {
 void atualizar_led() {
   const std::uint32_t decorrido =
       kanri::core::elapsed_ms(g_clock.now_ms(), g_state_since_ms);
-  g_led.set(kanri::core::led_should_be_on(g_state, decorrido));
+  // No laboratorio, o LED muda de ritmo: os numeros vem do PC, nao do carro.
+  g_led.set(kanri::core::led_should_be_on(g_state, g_lab.active(), decorrido));
 }
 
 /// Consolida a varredura, registra o que apareceu e decide o proximo evento.

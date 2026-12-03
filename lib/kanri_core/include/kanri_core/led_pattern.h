@@ -20,6 +20,16 @@
 //  Note a progressao 2, 3, 4: quanto mais perto de funcionar, mais piscadas.
 //  Da para acompanhar o progresso da conexao olhando so o LED.
 //
+//  NO MODO LABORATORIO (o PC no lugar do carro), dois estados mudam de
+//  sotaque, para ninguem confundir dado do PC com dado do carro:
+//
+//      operando ............... 2 batidas curtas a cada 2 s ("tum-tum")
+//      esperando o PC ......... 2 piscadas longas + pausa
+//
+//  Os estados de conexao (2, 3, 4 piscadas) ficam iguais: duram segundos e
+//  continuam contando o progresso. A placa so tem um LED azul, entao o
+//  laboratorio se distingue pelo RITMO, nao pela cor.
+//
 //  TUDO AQUI E FUNCAO PURA DO TEMPO. Sem digitalWrite, sem millis(), sem
 //  delay(). O adaptador em src/hal so pergunta "aceso ou apagado agora?" e
 //  obedece. E por isso que da para testar um heartbeat de 2 segundos sem
@@ -55,6 +65,12 @@ constexpr std::uint8_t kAlwaysOn = 255;
 /// O padrao de cada estado. Funcao pura: mesma entrada, mesma saida.
 LedPattern pattern_for(AppState state);
 
+/// O padrao de cada estado, sabendo se o aparelho esta no laboratorio.
+///
+/// Com `lab == false`, e exatamente pattern_for(state). No laboratorio,
+/// Polling e Degraded ganham ritmos proprios, que nenhum estado do carro usa.
+LedPattern pattern_for(AppState state, bool lab);
+
 /// O LED deve estar aceso neste instante?
 ///
 /// @param pattern     padrao em vigor
@@ -65,6 +81,9 @@ bool led_should_be_on(const LedPattern& pattern, std::uint32_t elapsed_ms);
 
 /// Atalho: o padrao do estado, avaliado no instante dado.
 bool led_should_be_on(AppState state, std::uint32_t elapsed_ms);
+
+/// Atalho com o modo laboratorio.
+bool led_should_be_on(AppState state, bool lab, std::uint32_t elapsed_ms);
 
 /// Duracao total de um ciclo do padrao, em ms. Util para log e teste.
 /// Devolve 0 para padroes constantes (sempre aceso / sempre apagado).
