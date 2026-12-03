@@ -5,7 +5,7 @@
 > linhas e bloqueia PR que mexa em `lib/` sem mexer em `test/`.
 
 ```bash
-pio test -e native                          # tudo (122 casos, ~2 s)
+pio test -e native                          # tudo, em segundos
 pio test -e native -f test_safety_guard     # uma suíte só
 pio test -e native -v                        # mostra cada asserção
 ```
@@ -16,15 +16,33 @@ lógica de `lib/` com o `g++` do seu PC e linka com o framework de teste
 
 ## As suítes
 
+Contagem de 02/12/2026. O total oficial fica em
+[docs/TESTING.md](../docs/TESTING.md#estado-atual).
+
 | Suíte | Casos | O que garante |
 |-------|-------|---------------|
-| `test_elm327_parser/` | 33 | Que nenhuma resposta malformada do adaptador seja tratada como dado válido |
+| `test_safety_guard/` | 24 | **Que o firmware não consiga escrever na ECU.** Ver [SAFETY.md](../docs/SAFETY.md) |
+| `test_obd_client/` | 44 | Que um pedido proibido não escreva **um único byte** no transporte, e que a conversa com o ELM327 aguente timeout, lixo e resposta atrasada |
+| `test_elm327_parser/` | 40 | Que nenhuma resposta malformada do adaptador seja tratada como dado válido |
+| `test_pid_decoder/` | 34 | Que a conversão para unidades esteja certa, inclusive nos extremos e fora da faixa física |
+| `test_pid_support/` | 25 | Que só se peça à ECU o que ela declarou suportar |
+| `test_dtc/` | 15 | Que os códigos de falha sejam lidos certo, e `NO DATA` vire "nenhum" |
+| `test_poll_rotation/` | 9 | Que a rotação seja relida mais vezes sem deixar as outras medidas paradas |
+| `test_lab_session/` | 11 | Que o modo laboratório sempre volte ao carro sozinho |
+| `test_adapter_matcher/` | 22 | Que o firmware escolha o adaptador certo na varredura, pelo nome ou pelo MAC |
+| `test_pin_guard/` | 28 | Que o console nunca mexa num pino do ESP32 que travaria o boot, a flash ou a USB |
 | `test_settings/` | 24 | Que configuração corrompida na flash não impeça o boot |
-| `test_state_machine/` | 22 | Que nenhum caminho de falha reinicie o firmware |
-| `test_safety_guard/` | 20 | **Que o firmware não consiga escrever na ECU.** Ver [SAFETY.md](../docs/SAFETY.md) |
-| `test_obd_client/` | 14 | Que um pedido proibido não escreva **um único byte** no transporte — e que os próprios dublês sejam confiáveis |
-| `test_display/` | 9 | Que a tela não exiba número em que não confiamos |
-| **Total** | **122** | Cobertura: **100%** das linhas de `lib/` |
+| `test_command_parser/` | 43 | Que o console entenda o comando em português ou inglês, e recuse o que não entende |
+| `test_state_machine/` | 29 | Que nenhum caminho de falha reinicie o firmware |
+| `test_led_pattern/` | 18 | Que cada estado tenha uma piscada distinta, e o ciclo feche |
+| `test_button/` | 11 | Que o botão físico não dispare duas vezes por um toque |
+| `test_display/` | 22 | Que a tela não exiba número em que não confiamos |
+| `test_seven_seg/` | 17 | Que qualquer valor caiba em 3 dígitos sem mentir |
+| `test_max7219/` | 51 | Que os bytes enviados ao chip do mostrador sejam os certos |
+| `test_brightness_knob/` | 20 | Que o brilho siga o potenciômetro e a luz ambiente sem tremer |
+| `test_smoothing/` | 22 | Que a rampa do visor nunca invente número fora das leituras reais |
+| `test_text_format/` | 14 | Que números virem texto certo (arredondamento, extremos, NaN vira traços) |
+| **Total** | **523** | Cobertura: **100%** das linhas de `lib/` |
 
 ## `helpers/` — os dublês
 
@@ -34,6 +52,7 @@ Header-only, para não precisarem ser compilados separadamente.
 |-------|-----------|----------|
 | `FakeClock` | `millis()` | Testar um timeout de 30 s em microssegundos |
 | `FakeTransport` | Bluetooth | Enfileirar exatamente os bytes que quisermos — inclusive lixo binário |
+| `FakeElm327` | O adaptador | Um ELM327 que responde, com atraso, `SEARCHING...`, `NO DATA` e silêncio |
 | `FakeDisplay` | O display | Afirmar o que apareceria na tela, sem tela |
 | `FakeConfigStore` | A flash | Simular leitura falhando, escrita falhando, dados corrompidos |
 
@@ -69,10 +88,9 @@ caso; uma invariante cobre o que você não pensou.
 void test_modo_04_e_bloqueado(void) { ... }
 
 // Invariante — prova TODOS. Não pode ser enganada por um caso esquecido:
-void test_todos_os_outros_254_modos_sao_bloqueados(void) {
+void test_so_os_modos_de_leitura_passam_dos_256(void) {
   for (int mode = 0; mode <= 0xFF; ++mode) {
-    if (mode == 0x01 || mode == 0x09) continue;
-    // ... exige bloqueio
+    // ... exige bloqueio para tudo que não está na lista de leitura
   }
 }
 ```

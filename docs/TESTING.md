@@ -11,14 +11,19 @@
 
 | Métrica | Valor | Cobrado pelo CI |
 |---------|-------|-----------------|
-| Casos de teste | **122** em 6 suítes | Todos têm de passar |
-| Tempo de execução | ~2 s no PC | — |
+| Casos de teste do firmware | **523** em 21 suítes (02/12/2026) | Todos têm de passar |
+| Testes do emulador (Python) | **26** em `tools/kanri-emulador` | — |
+| Tempo de execução | segundos no PC | — |
 | Cobertura de **linhas** de `lib/` | **100%** | Falha abaixo de 100% |
-| Cobertura de **funções** de `lib/` | **100%** | — |
-| Cobertura de **ramos** (branches) de `lib/` | **92,7%** | Falha abaixo de 90% |
+| Cobertura de **ramos** (branches) de `lib/` | acima de 90% | Falha abaixo de 90% |
+
+> **Este é o único lugar do projeto com a contagem exata.** Os outros
+> documentos apontam para cá, para o número não envelhecer em sete lugares.
+> Ao adicionar uma suíte, atualize esta tabela e a de
+> [test/README.md](../test/README.md).
 
 ```bash
-pio test -e native          # 122 casos, ~2 s
+pio test -e native          # tudo, em segundos
 ```
 
 ---
@@ -136,10 +141,9 @@ caso**; uma invariante cobre **o que você não pensou**.
 void test_modo_04_e_bloqueado(void) { ... }
 
 // Invariante — prova todos. Não pode ser enganada por um caso esquecido:
-void test_todos_os_outros_254_modos_sao_bloqueados(void) {
+void test_so_os_modos_de_leitura_passam_dos_256(void) {
   for (int mode = 0; mode <= 0xFF; ++mode) {
-    if (mode == 0x01 || mode == 0x09) continue;
-    // ... exige bloqueio
+    // ... exige bloqueio para tudo que não está na lista de leitura
   }
 }
 ```
@@ -196,7 +200,7 @@ Regras:
 ## Checklist antes do PR
 
 ```bash
-pio test -e native      # 122 casos verdes
+pio test -e native      # tudo verde
 pio run -e esp32dev     # compila para o hardware
 ```
 

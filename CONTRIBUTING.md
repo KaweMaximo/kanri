@@ -206,7 +206,7 @@ cd kanri
 git config core.hooksPath .githooks
 
 pio pkg install                 # baixa dependências (Unity, plataformas)
-pio test -e native              # 122 casos verdes
+pio test -e native              # tudo verde (contagem em docs/TESTING.md)
 pio run -e esp32dev             # compila o firmware
 ```
 

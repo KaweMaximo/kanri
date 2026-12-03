@@ -39,7 +39,7 @@ na revisão — de propósito.
 
 > Ver [docs/SAFETY.md](../docs/SAFETY.md). Marque **todos** os itens.
 
-- [ ] Nenhum modo OBD2 novo além de `0x01` / `0x09`
+- [ ] Nenhum modo OBD2 novo além dos oito de leitura (`docs/SAFETY.md`, seção 1)
 - [ ] Nenhum comando AT novo sem justificativa escrita em `safety.h`
 - [ ] Toda resposta do adaptador passa pelo parser antes de ser usada
 - [ ] Nenhum caminho novo que reinicie o firmware por falha de lógica

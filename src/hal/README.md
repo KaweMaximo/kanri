@@ -18,26 +18,26 @@ hexagonal):
 
 | Peça | Onde fica | O que é |
 |------|-----------|---------|
-| **Porta** (interface) | `lib/<modulo>/include/` | A promessa: `ITransport`, `IDisplay`, `IClock`, `IConfigStore` |
+| **Porta** (interface) | `lib/<modulo>/include/` | A promessa: `ITransport`, `IDisplay`, `ISevenSeg`, `IClock`, `IConfigStore` |
 | **Adaptador real** | `src/hal/` | Cumpre a promessa usando hardware |
 | **Adaptador de teste** | `test/helpers/` | Cumpre a promessa usando RAM |
 
 A lógica depende **só da porta**. Trocar OLED por TFT, ou Bluetooth Classic
 por BLE, mexe apenas no adaptador.
 
-## Estado atual (v0.1)
+## Estado atual
 
-| Arquivo | O que faz hoje |
-|---------|----------------|
-| `arduino_clock.h` | Real. `millis()` do Arduino. |
-| `serial_display.h/.cpp` | Real. "Desenha" no monitor serial — dá para desenvolver antes do display físico chegar. |
-| `null_transport.h` | Placeholder honesto: sempre falha ao conectar. Faz o firmware exercitar o caminho degradado desde já. |
-| `nvs_config_store.h/.cpp` | Esqueleto. Sempre devolve os padrões de fábrica. |
+| Arquivo | O que faz |
+|---------|-----------|
+| `arduino_clock.h` | `millis()` do Arduino. |
+| `bt_serial_transport.h/.cpp` | Bluetooth Classic SPP. Como **mestre**, conecta no ELM327 do carro (pelo nome ou pelo MAC, com PIN); como **escravo**, aparece como `Kanri` para o PC no modo laboratório. Por causa do `BluetoothSerial`, o `platformio.ini` usa `huge_app.csv`. |
+| `nvs_config_store.h/.cpp` | Grava e lê a configuração na flash com a lib `Preferences`. Quem valida o que voltou da flash é a lógica em `lib/kanri_config`. |
+| `max7219_display.h/.cpp` | Manda ao chip MAX7219, por SPI, os bytes que `lib/kanri_display/max7219` montou. |
+| `gpio_led.h` | Liga e desliga o LED de estado (com suporte a LED ativo em nível baixo). |
+| `serial_display.h/.cpp` | "Desenha" a tela no monitor serial: é o que o Kanri Console lê. |
+| `null_transport.h` | Transporte que nunca conecta. Não é mais usado no firmware; fica como exemplo mínimo de adaptador e para exercitar o caminho degradado à mão. |
 
 ## O que entra depois
 
-- **v0.2** — `bt_serial_transport.h/.cpp` (Bluetooth Classic SPP) e a
-  implementação real do `nvs_config_store` com a lib `Preferences`.
-  Ao incluir `BluetoothSerial`, o binário cresce muito: será preciso
-  adicionar `board_build.partitions = huge_app.csv` no `platformio.ini`.
-- **v0.3** — `ssd1306_display.h/.cpp` (OLED 128x64 por I²C).
+- Acordar e dormir (*deep sleep*) conforme o barramento, para não drenar a
+  bateria do carro. Ver [docs/ROADMAP.md](../../docs/ROADMAP.md).
