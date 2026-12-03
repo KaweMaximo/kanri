@@ -58,7 +58,26 @@ struct ViewContext {
   std::uint32_t retry_in_ms = 0;    ///< Quanto falta para a proxima tentativa.
   std::uint32_t retry_attempt = 0;  ///< Numero da tentativa atual.
   const char* adapter_name = "";    ///< Quem estamos procurando.
+
+  /// O evento que nos levou a Degraded. E ele que diz o MOTIVO na tela.
+  ///
+  /// Antes a tela de erro dizia sempre "adaptador nao achado", fosse qual
+  /// fosse a falha. Com o ELM327 conectado e a ignicao desligada, isso
+  /// mandava a pessoa procurar defeito no Bluetooth, quando o problema era
+  /// a ECU calada. Uma mensagem de erro errada e pior que nenhuma.
+  ///
+  /// O padrao (HardwareReady) nunca leva a Degraded, entao cai em "motivo
+  /// desconhecido": quem esquecer de preencher ve isso, e nao uma mentira.
+  core::AppEvent degraded_by = core::AppEvent::HardwareReady;
+
+  /// Modo laboratorio, esperando o PC abrir a porta. Nesse caso o "Bluetooth
+  /// sem conexao" e o esperado, e a tela diz o que fazer.
+  bool waiting_for_pc = false;
 };
+
+/// O motivo da falha, em texto curto para a tela de erro. Exposta para os
+/// testes poderem varrer os 256 valores de AppEvent, inclusive os corrompidos.
+const char* degraded_reason(core::AppEvent event, bool waiting_for_pc);
 
 /// Monta a tela a partir do estado do sistema. Funcao PURA — e por isso que
 /// da para testar o que o motorista ve sem display nenhum.

@@ -20,6 +20,7 @@
 #include "kanri_core/version.h"
 #include "kanri_display/view_model.h"
 
+using kanri::core::AppEvent;
 using kanri::core::AppState;
 using kanri::core::TelemetrySnapshot;
 using kanri::display::build_frame;
@@ -138,6 +139,83 @@ void test_tela_de_erro_diz_o_que_houve_e_quando_retenta(void) {
   TEST_ASSERT_TRUE(contem(f, "8"));
   TEST_ASSERT_TRUE(contem(f, "s"));
   TEST_ASSERT_TRUE(f.warning);
+}
+
+// O defeito que este teste segura: a tela dizia "adaptador nao achado" para
+// QUALQUER falha. Com o ELM327 ligado e a ignicao desligada, isso mandava
+// procurar defeito no Bluetooth quando quem estava calada era a ECU.
+void test_tela_de_erro_mostra_o_motivo_real(void) {
+  struct Caso {
+    AppEvent evento;
+    const char* esperado;
+  };
+  const Caso casos[] = {
+      {AppEvent::AdapterNotFound, "adaptador nao achado"},
+      {AppEvent::AdapterLost, "bluetooth sem conexao"},
+      {AppEvent::ElmFailed, "ELM327 nao respondeu"},
+      {AppEvent::VehicleLinkDown, "ECU nao respondeu"},
+  };
+  const TelemetrySnapshot t;
+  for (const Caso& caso : casos) {
+    ViewContext c = ctx_de(t, AppState::Degraded);
+    c.degraded_by = caso.evento;
+    const DisplayFrame f = build_frame(c);
+    TEST_ASSERT_EQUAL_STRING("SEM CONEXAO", f.title);
+    TEST_ASSERT_EQUAL_STRING(caso.esperado, f.lines[0]);
+  }
+}
+
+// No laboratorio, ficar sem canal enquanto o PC nao abre a porta e o
+// esperado. A tela diz o proximo passo, nao um defeito.
+void test_laboratorio_esperando_o_pc_tem_mensagem_propria(void) {
+  const TelemetrySnapshot t;
+  ViewContext c = ctx_de(t, AppState::Degraded);
+  c.degraded_by = AppEvent::AdapterLost;
+  c.waiting_for_pc = true;
+  TEST_ASSERT_EQUAL_STRING("esperando o PC", build_frame(c).lines[0]);
+}
+
+// Quem montar o contexto sem dizer o motivo ve "desconhecido", nunca um
+// motivo inventado. Foi exatamente o chute fixo que causou o defeito.
+void test_contexto_sem_motivo_nao_chuta(void) {
+  const TelemetrySnapshot t;
+  const DisplayFrame f = build_frame(ctx_de(t, AppState::Degraded));
+  TEST_ASSERT_EQUAL_STRING("motivo desconhecido", f.lines[0]);
+}
+
+// INVARIANTE, amarrada a maquina de estados: TODO evento que leva algum
+// estado a Degraded tem motivo proprio, e nenhum outro (nem um valor
+// corrompido) ganha motivo inventado. Se alguem criar um caminho novo para
+// Degraded em state_machine.cpp e esquecer a tela, este teste fica vermelho.
+// Varre os 256 valores, com e sem o modo laboratorio.
+void test_todo_caminho_para_degraded_tem_motivo_e_cabe_na_linha(void) {
+  for (int e = 0; e <= 0xFF; ++e) {
+    const AppEvent evento = static_cast<AppEvent>(e);
+
+    bool leva_a_degraded = false;
+    for (int s = 0; s <= static_cast<int>(AppState::Fault); ++s) {
+      const AppState estado = static_cast<AppState>(s);
+      if (estado == AppState::Degraded) continue;
+      if (kanri::core::next_state(estado, evento) == AppState::Degraded) {
+        leva_a_degraded = true;
+      }
+    }
+
+    const char* motivo = kanri::display::degraded_reason(evento, false);
+    TEST_ASSERT_NOT_NULL(motivo);
+    TEST_ASSERT_TRUE(std::strlen(motivo) > 0);
+    TEST_ASSERT_TRUE(std::strlen(motivo) < kanri::display::kFrameTextLen);
+    if (leva_a_degraded) {
+      TEST_ASSERT_TRUE_MESSAGE(
+          std::strcmp(motivo, "motivo desconhecido") != 0,
+          "caminho para Degraded sem motivo na tela");
+    } else {
+      TEST_ASSERT_EQUAL_STRING("motivo desconhecido", motivo);
+    }
+
+    TEST_ASSERT_EQUAL_STRING("esperando o PC",
+                             kanri::display::degraded_reason(evento, true));
+  }
 }
 
 void test_fault_orienta_o_que_fazer(void) {
@@ -358,6 +436,10 @@ int main() {
   RUN_TEST(test_cada_etapa_da_conexao_tem_rotulo_proprio);
   RUN_TEST(test_dashboard_mostra_as_medidas);
   RUN_TEST(test_tela_de_erro_diz_o_que_houve_e_quando_retenta);
+  RUN_TEST(test_tela_de_erro_mostra_o_motivo_real);
+  RUN_TEST(test_laboratorio_esperando_o_pc_tem_mensagem_propria);
+  RUN_TEST(test_contexto_sem_motivo_nao_chuta);
+  RUN_TEST(test_todo_caminho_para_degraded_tem_motivo_e_cabe_na_linha);
   RUN_TEST(test_fault_orienta_o_que_fazer);
   RUN_TEST(test_estado_de_erro_liga_o_aviso);
 

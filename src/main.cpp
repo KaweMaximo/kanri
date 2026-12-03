@@ -243,6 +243,8 @@ std::size_t g_medida_idx = 0;
 constexpr std::uint32_t kTestePassoMs = 1200;
 /// Intervalo a cumprir na espera atual, fixado ao entrar em Degraded.
 std::uint32_t g_retry_delay_ms = 0;
+/// O evento que levou ao Degraded atual: e o motivo mostrado na tela.
+kanri::core::AppEvent g_degradado_por = kanri::core::AppEvent::HardwareReady;
 /// Quando o estado atual comecou. E a origem de tempo do padrao do LED: sem
 /// isso, trocar de estado nao reiniciaria o desenho da piscada.
 std::uint32_t g_state_since_ms = 0;
@@ -323,6 +325,7 @@ void dispatch(kanri::core::AppEvent event) {
     // Um metodo so, sem ordem para errar — ver retry_policy.h.
     g_retry_delay_ms = g_retry.record_failure();
     g_degraded_since_ms = g_clock.now_ms();
+    g_degradado_por = event;
     Serial.printf("[retry] tentativa %u, proxima em %u ms\n",
                   static_cast<unsigned>(g_retry.attempt_count()),
                   static_cast<unsigned>(g_retry_delay_ms));
@@ -1349,6 +1352,8 @@ void render_if_due() {
   ctx.metric_units = g_settings.use_metric_units != 0;
   ctx.adapter_name = g_settings.adapter_name;
   ctx.retry_attempt = g_retry.attempt_count();
+  ctx.degraded_by = g_degradado_por;
+  ctx.waiting_for_pc = g_lab.active() && g_lab_esperando_pc;
 
   // Quanto falta para a proxima tentativa. A tela mostra isso em segundos,
   // para o usuario saber que o aparelho esta esperando, e nao travado.

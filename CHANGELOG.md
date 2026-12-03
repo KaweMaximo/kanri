@@ -80,6 +80,14 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   `Polling` com a partida a frio emulada, sem nenhum pedido de escrita.
 
 ### Corrigido
+- **A tela de erro diz o motivo real da falha.** Antes, a tela "SEM CONEXAO"
+  mostrava sempre "adaptador nao achado". Com o ELM327 conectado e a ignição
+  desligada, isso mandava procurar defeito no Bluetooth quando quem não
+  respondia era a ECU. Agora a linha mostra o que aconteceu: "adaptador nao
+  achado", "bluetooth sem conexao", "ELM327 nao respondeu", "ECU nao
+  respondeu" ou, no modo laboratório, "esperando o PC". Um teste varre os 256
+  eventos contra a máquina de estados: se surgir um caminho novo para o
+  Degraded sem motivo na tela, o CI fica vermelho.
 - **Os gráficos do Kanri Console não exageram mais variações pequenas.** Cada
   gráfico ajustava a escala ao mínimo e ao máximo do que desenhava. Na
   marcha lenta real do Lancer (02/12/2026), a rotação oscilando ±8 rpm
