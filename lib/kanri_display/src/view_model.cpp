@@ -123,7 +123,7 @@ DisplayFrame build_frame(const ViewContext& ctx) {
     case core::AppState::Degraded: {
       frame.screen = ScreenId::Error;
       set_text(frame.title, "SEM CONEXAO");
-      set_text(frame.lines[0], "adaptador nao achado");
+      set_text(frame.lines[0], degraded_reason(ctx.degraded_by, ctx.waiting_for_pc));
       if (ctx.retry_attempt > 0) {
         char n[12];
         format_int(static_cast<std::int32_t>(ctx.retry_attempt), n, sizeof(n));
@@ -151,6 +151,41 @@ DisplayFrame build_frame(const ViewContext& ctx) {
   }
 
   return frame;
+}
+
+const char* degraded_reason(core::AppEvent event, bool waiting_for_pc) {
+  // O laboratorio vem antes: la, ficar sem canal enquanto o PC nao abre a
+  // porta e o normal, e a mensagem certa e o proximo passo, nao um defeito.
+  if (waiting_for_pc) return "esperando o PC";
+
+  // Sem `default`: um evento novo no enum faz o compilador avisar que esta
+  // funcao precisa decidir o texto dele.
+  switch (event) {
+    case core::AppEvent::AdapterNotFound:
+      return "adaptador nao achado";
+    case core::AppEvent::AdapterLost:
+      return "bluetooth sem conexao";
+    case core::AppEvent::ElmFailed:
+      return "ELM327 nao respondeu";
+    case core::AppEvent::VehicleLinkDown:
+      // A causa mais comum de longe: ignicao desligada.
+      return "ECU nao respondeu";
+    case core::AppEvent::HardwareReady:
+    case core::AppEvent::ConfigLoaded:
+    case core::AppEvent::ConfigFailed:
+    case core::AppEvent::AdapterFound:
+    case core::AppEvent::AdapterConnected:
+    case core::AppEvent::ElmReady:
+    case core::AppEvent::VehicleLinkUp:
+    case core::AppEvent::DataValid:
+    case core::AppEvent::DataInvalid:
+    case core::AppEvent::RetryTimerExpired:
+    case core::AppEvent::DisplayFailed:
+      break;
+  }
+  // Eventos que nunca levam a Degraded, ou um valor corrompido na memoria:
+  // admitir que nao sabemos, em vez de chutar um motivo.
+  return "motivo desconhecido";
 }
 
 

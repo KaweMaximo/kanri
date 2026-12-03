@@ -11,7 +11,7 @@
 
 | Métrica | Valor | Cobrado pelo CI |
 |---------|-------|-----------------|
-| Casos de teste do firmware | **523** em 21 suítes (02/12/2026) | Todos têm de passar |
+| Casos de teste do firmware | **527** em 21 suítes (02/12/2026) | Todos têm de passar |
 | Testes do emulador (Python) | **26** em `tools/kanri-emulador` | — |
 | Tempo de execução | segundos no PC | — |
 | Cobertura de **linhas** de `lib/` | **100%** | Falha abaixo de 100% |

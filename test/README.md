@@ -36,13 +36,13 @@ Contagem de 02/12/2026. O total oficial fica em
 | `test_state_machine/` | 29 | Que nenhum caminho de falha reinicie o firmware |
 | `test_led_pattern/` | 18 | Que cada estado tenha uma piscada distinta, e o ciclo feche |
 | `test_button/` | 11 | Que o botão físico não dispare duas vezes por um toque |
-| `test_display/` | 22 | Que a tela não exiba número em que não confiamos |
+| `test_display/` | 26 | Que a tela não exiba número em que não confiamos, e que o erro diga o motivo real |
 | `test_seven_seg/` | 17 | Que qualquer valor caiba em 3 dígitos sem mentir |
 | `test_max7219/` | 51 | Que os bytes enviados ao chip do mostrador sejam os certos |
 | `test_brightness_knob/` | 20 | Que o brilho siga o potenciômetro e a luz ambiente sem tremer |
 | `test_smoothing/` | 22 | Que a rampa do visor nunca invente número fora das leituras reais |
 | `test_text_format/` | 14 | Que números virem texto certo (arredondamento, extremos, NaN vira traços) |
-| **Total** | **523** | Cobertura: **100%** das linhas de `lib/` |
+| **Total** | **527** | Cobertura: **100%** das linhas de `lib/` |
 
 ## `helpers/` — os dublês
 
