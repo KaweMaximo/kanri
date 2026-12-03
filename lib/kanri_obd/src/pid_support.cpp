@@ -77,4 +77,37 @@ std::uint8_t next_support_pid(std::uint8_t base_pid) {
   }
 }
 
+DiscoveryOutcome discover_support(PidSupport& support, SupportQuery query,
+                                  void* ctx) {
+  support.reset();
+  DiscoveryOutcome saida;
+
+  // O bloco atual e controlado por `base`, mas quem PARA o laco e o
+  // contador: tres blocos existem, entao no maximo tres voltas. Usar o valor
+  // de `base` como condicao de parada foi exatamente o bug (0x00 == "fim").
+  std::uint8_t base = kSupportPid0;
+  for (std::uint8_t volta = 0; volta < 3; ++volta) {
+    saida.last_base = base;
+
+    std::uint8_t dados[kSupportQueryCap] = {};
+    std::uint8_t len = 0;
+    if (query == nullptr || !query(ctx, base, dados, len)) {
+      saida.stop = DiscoveryStop::QueryFailed;
+      return saida;
+    }
+    if (len > kSupportQueryCap) len = kSupportQueryCap;
+    if (!support.apply_block(base, dados, len)) {
+      saida.stop = DiscoveryStop::Malformed;
+      return saida;
+    }
+    ++saida.blocks;
+
+    if (!support.has_next_block(base)) break;
+    base = next_support_pid(base);
+  }
+
+  saida.stop = DiscoveryStop::Complete;
+  return saida;
+}
+
 }  // namespace kanri::obd

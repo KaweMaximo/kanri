@@ -23,6 +23,21 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   aparecendo como falha. O painel reconhece o "nenhum" com complemento, sem
   confundi-lo com um código.
 
+- **O firmware nunca perguntava ao carro quais PIDs ele suporta.** O laço de
+  descoberta começava em `base = 0x00` e repetia `while (base != 0)`. O zero
+  fazia dois papéis, primeiro bloco (PID `0x00`) e "acabou", então o laço saía
+  antes da primeira volta. O log dizia "sem mapa de suporte — usando o
+  catálogo completo" e o firmware seguia pedindo PIDs que talvez o carro nem
+  tenha. Achado na **primeira captura real** (02/12/2026): nenhum
+  `[audit] -> 0100` no log.
+
+  O laço saiu do `main.cpp`, onde não havia teste, e foi para
+  `kanri_obd/pid_support.h` (`discover_support`). Ele para por contagem (no
+  máximo três blocos), e não pelo valor da base. Os testes exigem que **a
+  primeira consulta seja `0x00`**, que a cadeia `0x00 → 0x20 → 0x40` siga
+  só o que a ECU anuncia, e, numa varredura das 64 combinações de resposta,
+  que nunca haja mais de três consultas.
+
 ### Modificado
 - **Kanri Console redesenhado.** Tema escuro de instrumento automotivo, com
   identidade própria do Kanri e cor só com significado (verde operando, âmbar
