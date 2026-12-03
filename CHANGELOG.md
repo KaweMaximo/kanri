@@ -18,6 +18,25 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
   laboratório seja igual a um padrão do carro: senão, olhar o LED não diria de
   onde vêm os números.
 
+- **Emulador de ELM327 + ECU do 4B11** (`tools/kanri-emulador/`), calibrado
+  pela **captura real** de 02/12/2026. É o PC fazendo o papel do adaptador e do
+  carro no modo laboratório. Há três cenários tirados da captura (partida a
+  frio de 25 → 84 °C, marcha lenta quente, ignição em ON) e um sintético
+  (acelerações a 3.000 rpm), com as latências medidas no carro (~63 ms por
+  PID, ~33 ms por AT, ~2,4 s na primeira busca de protocolo). Pedidos de
+  escrita (`04`, `08`, `ATSH`, `2E`, `31`, `3E`…) recebem `?` e viram alerta.
+  26 testes em Python.
+
+  No **Kanri Console**, o modo laboratório ganha o card **Emulador de
+  ELM327**: a porta de saída do "Kanri" já vem escolhida (reconhecida pelo
+  MAC), mais o cenário, a latência, iniciar/recomeçar/parar, os pedidos por
+  segundo e o contador de pedidos de escrita.
+
+  Testado de ponta a ponta com o ESP32: ele conecta no emulador pela COM5,
+  inicializa o "ELM327", consulta o mapa de PIDs (`0100`/`0120`/`0140`), lê os
+  códigos (`permanente: nenhum (a ECU respondeu NO DATA)`) e entra em
+  `Polling` com a partida a frio emulada, sem nenhum pedido de escrita.
+
 ### Corrigido
 - **Os gráficos do Kanri Console não exageram mais variações pequenas.** Cada
   gráfico ajustava a escala ao mínimo e ao máximo do que desenhava. Na

@@ -776,6 +776,126 @@ def rodar_comando(hub: Hub, leitor: LeitorSerial, argv: list[str],
             hub.publicar("info", "porta serial devolvida ao painel")
 
 
+# ---------------------------------------------------------------------------
+#  Emulador de ELM327 (modo laboratorio)
+# ---------------------------------------------------------------------------
+#  O emulador mora em tools/kanri-emulador/ e funciona sozinho pela linha de
+#  comando. Aqui o painel so o liga, desliga e mostra o estado: e o que deixa
+#  o laboratorio a um clique de distancia.
+
+sys.path.insert(0, str(RAIZ / "tools" / "kanri-emulador"))
+try:
+    import elm327_emulado as emulado
+except ImportError:  # pragma: no cover - so se a pasta sumir
+    emulado = None
+
+# Uma porta COM de Bluetooth no Windows traz o MAC do aparelho no hwid
+# ("..._LOCALMFG&0046\8&...&0&30C92264B19A_C00000000"). A de ENTRADA (o PC
+# esperando alguem) tem MAC zerado. E assim que se distingue a COM de SAIDA
+# do "Kanri", que e a que o emulador precisa abrir.
+RE_MAC_HWID = re.compile(r"&([0-9A-F]{12})_", re.IGNORECASE)
+
+
+def portas_bluetooth() -> list[dict]:
+    """Portas COM de Bluetooth, marcando quais sao de saida (com MAC)."""
+    saida = []
+    for p in sorted(list_ports.comports(), key=lambda q: q.device):
+        texto = f"{p.description} {p.hwid}"
+        eh_bluetooth = "BTHENUM" in texto.upper() or "bluetooth" in texto.lower()
+        if p.vid is not None or not eh_bluetooth:
+            continue
+        m = RE_MAC_HWID.search(p.hwid or "")
+        mac = m.group(1).upper() if m else ""
+        saida.append({
+            "porta": p.device,
+            "descricao": p.description,
+            "saida": bool(mac) and mac != "0" * 12,
+            "mac": ":".join(mac[i:i + 2] for i in range(0, 12, 2)) if mac and mac != "0" * 12 else "",
+        })
+    return saida
+
+
+class GerenteEmulador:
+    """Liga, desliga e descreve o emulador para o painel."""
+
+    def __init__(self, hub: "Hub", leitor: "LeitorSerial") -> None:
+        self.hub = hub
+        self.leitor = leitor
+        self.sessao = None
+        self.emu = None
+        self._trava = threading.Lock()
+        self._amostra = (0.0, 0)  # (instante, pedidos OBD) para medir a taxa
+        self._taxa = 0.0
+
+    def iniciar(self, porta: str, cenario: str, latencia_ms: float) -> tuple[bool, str]:
+        if emulado is None:
+            return False, "emulador nao encontrado em tools/kanri-emulador"
+        if not porta:
+            return False, "escolha a porta COM de saida do Kanri"
+        # A porta do ESP32 pelo USB e do painel: abrir o emulador nela
+        # roubaria o log e mandaria respostas de ELM327 para o firmware.
+        if porta == (self.leitor.porta or achar_porta()):
+            return False, f"{porta} e a porta do ESP32 pelo USB, nao a do Bluetooth"
+        if cenario not in emulado.CENARIOS:
+            return False, f"cenario desconhecido: {cenario}"
+        latencia_ms = max(5.0, min(2000.0, latencia_ms))
+        self.parar()
+        with self._trava:
+            self.emu = emulado.Elm327Emulado(emulado.Motor(cenario), latencia_ms)
+            self.sessao = emulado.Sessao(porta, self.emu, self.hub.publicar)
+            self.sessao.start()
+            self._amostra = (time.time(), 0)
+            self._taxa = 0.0
+        return True, ""
+
+    def parar(self) -> None:
+        with self._trava:
+            sessao, self.sessao = self.sessao, None
+        if sessao is not None:
+            sessao.parar()
+            sessao.join(2.0)
+
+    def recomecar(self) -> bool:
+        with self._trava:
+            if self.emu is None:
+                return False
+            self.emu.reiniciar_cenario()
+            return True
+
+    def estado(self) -> dict:
+        with self._trava:
+            s, e = self.sessao, self.emu
+            base = {
+                "disponivel": emulado is not None,
+                "cenarios": emulado.CENARIOS if emulado else {},
+                "latencia_padrao_ms": emulado.LATENCIA_PID_MS if emulado else 63,
+                "rodando": bool(s and s.is_alive()),
+                "aberta": bool(s and s.aberta),
+                "porta": s.porta if s else "",
+                "erro": s.erro if s else "",
+            }
+            if e is None:
+                return base
+            agora = time.time()
+            t0, n0 = self._amostra
+            if agora - t0 >= 2.0:
+                self._taxa = (e.stats.pedidos_obd - n0) / (agora - t0)
+                self._amostra = (agora, e.stats.pedidos_obd)
+            base.update({
+                "cenario": e.motor.cenario,
+                "latencia_ms": e.latencia_ms,
+                "tempo_cenario_s": e.tempo(),
+                "pedidos": e.stats.pedidos,
+                "pedidos_obd": e.stats.pedidos_obd,
+                "obd_por_s": self._taxa,
+                "alertas": e.stats.alertas,
+                "ultimo_alerta": e.stats.ultimo_alerta,
+                "ultimos": e.stats.ultimos[-6:],
+                "valores": e.motor.valores(e.tempo()),
+            })
+            return base
+
+
 class ServidorPainel(ThreadingHTTPServer):
     """ThreadingHTTPServer que nao faz alarde quando o navegador vai embora.
 
@@ -798,6 +918,7 @@ class Handler(BaseHTTPRequestHandler):
     hub: Hub
     leitor: LeitorSerial
     baud: int
+    emulador: "GerenteEmulador"
 
     def log_message(self, fmt, *args):  # silencia o log de acesso
         pass
@@ -853,6 +974,10 @@ class Handler(BaseHTTPRequestHandler):
             })
         elif self.path == "/api/telemetry":
             self._json(self.hub.telemetria())
+        elif self.path == "/api/emulador":
+            self._json(self.emulador.estado())
+        elif self.path == "/api/emulador/portas":
+            self._json({"portas": portas_bluetooth()})
         elif self.path == "/api/stream":
             self._stream()
         else:
@@ -951,6 +1076,26 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/clear":
             self.hub.limpar()
             self._json({"ok": True})
+        elif self.path == "/api/emulador/iniciar":
+            tamanho = int(self.headers.get("Content-Length", 0) or 0)
+            if tamanho > 512:
+                self._json({"ok": False, "erro": "pedido longo demais"}, 400)
+                return
+            try:
+                corpo = json.loads(self.rfile.read(tamanho).decode("utf-8") or "{}")
+                porta = str(corpo.get("porta", "")).strip()
+                cenario = str(corpo.get("cenario", "partida-fria"))
+                latencia = float(corpo.get("latencia_ms", 63))
+            except (ValueError, TypeError):
+                self._json({"ok": False, "erro": "pedido malformado"}, 400)
+                return
+            ok, erro = self.emulador.iniciar(porta, cenario, latencia)
+            self._json({"ok": ok, "erro": erro}, 200 if ok else 400)
+        elif self.path == "/api/emulador/parar":
+            self.emulador.parar()
+            self._json({"ok": True})
+        elif self.path == "/api/emulador/recomecar":
+            self._json({"ok": self.emulador.recomecar()})
         else:
             self._json({"erro": "rota desconhecida"}, 404)
 
@@ -1038,6 +1183,7 @@ def main() -> None:
     Handler.hub = hub
     Handler.leitor = leitor
     Handler.baud = args.baud
+    Handler.emulador = GerenteEmulador(hub, leitor)
 
     # 127.0.0.1 de proposito: este painel EXECUTA COMANDOS (gravar firmware,
     # compilar). Expor na rede sem autenticacao deixaria qualquer um no mesmo
