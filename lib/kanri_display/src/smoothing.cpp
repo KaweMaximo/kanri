@@ -55,6 +55,43 @@ void ValueSmoother::reset() {
   atual_ = 0.0F;
 }
 
+void SampleInterpolator::sample(float valor, std::uint32_t t_ms) {
+  if (!eh_finito(valor)) return;
+  if (!iniciado_) {
+    de_ = para_ = valor;
+    inicio_ms_ = ultima_ms_ = t_ms;
+    duracao_ms_ = 0;
+    iniciado_ = true;
+    return;
+  }
+  // A rampa nova parte de ONDE A TELA ESTA, e nao da leitura anterior: assim
+  // nao ha degrau na emenda, mesmo se a leitura chegou antes da hora.
+  de_ = value_at(t_ms);
+  para_ = valor;
+  // Duracao = o intervalo entre as duas ultimas leituras. Subtracao sem sinal:
+  // sobrevive ao millis() dando a volta.
+  std::uint32_t d = t_ms - ultima_ms_;
+  if (d < kMinRampMs) d = kMinRampMs;
+  if (d > kMaxRampMs) d = kMaxRampMs;
+  duracao_ms_ = d;
+  inicio_ms_ = ultima_ms_ = t_ms;
+}
+
+float SampleInterpolator::value_at(std::uint32_t agora_ms) const {
+  if (!iniciado_) return 0.0F;
+  const std::uint32_t passou = agora_ms - inicio_ms_;
+  // duracao 0 (so a primeira leitura) ou rampa ja percorrida: o alvo.
+  if (duracao_ms_ == 0 || passou >= duracao_ms_) return para_;
+  const float fracao = static_cast<float>(passou) / static_cast<float>(duracao_ms_);
+  return de_ + (para_ - de_) * fracao;
+}
+
+void SampleInterpolator::reset() {
+  iniciado_ = false;
+  de_ = para_ = 0.0F;
+  duracao_ms_ = 0;
+}
+
 std::uint8_t step_toward(std::uint8_t atual, std::uint8_t alvo) {
   if (atual < alvo) return static_cast<std::uint8_t>(atual + 1);
   if (atual > alvo) return static_cast<std::uint8_t>(atual - 1);

@@ -7,6 +7,32 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Modificado
+- **A rotação é lida 8× mais vezes, e o visor sobe em rampa em vez de
+  pular.** Na captura real, o firmware lia ~3,9 PIDs/s e só relia a rotação a
+  cada ~1,3 s. Numa acelerada, o visor saltava de um número para outro. Três
+  mudanças, medidas uma a uma no emulador:
+  - **Rodízio com prioridade** (`kanri_obd/poll_rotation.h`): a rotação
+    entra em toda segunda leitura (R, temp, R, borboleta…), e os outros PIDs
+    se revezam nas vagas. Nenhum fica sem leitura, e um PID que a ECU não
+    suporta nunca é pedido. 9 testes, incluindo uma varredura das 32
+    combinações de suporte.
+  - **Folga entre leituras de 200 para 20 ms** (mínimo de 50 para 10). O
+    firmware já espera o `>` do ELM327 antes do próximo pedido; os 200 ms só
+    deixavam o barramento parado 2/3 do tempo. Quem tem 200 gravado na flash
+    precisa de `intervalo 20` + `save`.
+  - **Interpolação no visor** (`SampleInterpolator`, em `smoothing.h`): cada
+    leitura nova vira o fim de uma rampa, que o visor percorre a 50 Hz. O
+    `ValueSmoother` antigo saltava direto em mudanças acima de 10% da faixa, ou
+    seja, em toda acelerada. A rampa nunca mostra um número fora do caminho
+    entre duas leituras reais (um teste com 200 sequências aleatórias exige
+    isso), e o atraso é de uma leitura (~160 ms). Leitura inválida continua
+    virando `--`.
+
+  Medido no laboratório, com latência parecida com a do carro: **13,2
+  leituras/s, rotação a cada 161 ms** (antes: 3,9/s e ~1.300 ms). O suavizador
+  também deixou de usar `new`, contra a regra de não alocar no firmware.
+
 ### Adicionado
 - **O LED de status mostra quando o ESP32 está no laboratório.** A placa só
   tem um LED azul (não dá para acender roxo), então o laboratório se distingue

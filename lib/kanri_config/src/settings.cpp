@@ -62,7 +62,9 @@ KanriSettings default_settings() {
   set_string(settings.adapter_name, kAdapterNameLen, "OBDII");
   set_string(settings.adapter_mac, kAdapterMacLen, "");
   set_string(settings.adapter_pin, kAdapterPinLen, "1234");
-  settings.poll_interval_ms = 200;
+  // 20 ms de folga: ver kMinPollIntervalMs. Com o ELM327 respondendo em
+  // ~63 ms, sao ~12 leituras/s em vez de ~4.
+  settings.poll_interval_ms = 20;
   settings.elm_timeout_ms = 1000;
   settings.display_brightness = 80;
   settings.use_metric_units = 1;  // carro brasileiro: km/h e Celsius
