@@ -2,17 +2,13 @@
 //  Kanri (管理) — main.cpp
 //  Telemetria OBD2 read-only para Mitsubishi Lancer 2.0 2014 (motor 4B11)
 // ============================================================================
-//  ESQUELETO DA v0.1. O que este arquivo faz hoje:
-//    1. inicializa serial, watchdog e display;
-//    2. carrega a configuracao (hoje sempre os padroes de fabrica);
-//    3. roda a maquina de estados;
-//    4. tenta conectar pelo NullTransport, falha, degrada, mostra o erro e
-//       retenta com backoff exponencial.
-//
-//  O item 4 e de proposito. Ele exercita o caminho FAIL-SAFE completo no
-//  hardware de verdade antes de existir uma linha de Bluetooth. Se o
-//  comportamento degradado esta certo com um transporte que nunca conecta,
-//  ele tende a estar certo quando o Bluetooth cair no meio da estrada.
+//  O que este arquivo faz:
+//    1. inicializa serial, watchdog, mostrador MAX7219, LED e botao;
+//    2. carrega a configuracao da flash (NVS), validada ao ler;
+//    3. conecta no ELM327 por Bluetooth (ou espera o PC, no modo
+//       laboratorio), descobre os PIDs que a ECU suporta e le em rodizio;
+//    4. em qualquer falha, degrada, mostra o motivo e retenta com backoff
+//       exponencial, sem reiniciar.
 //
 //  ORGANIZACAO: este arquivo e a "cola". Ele decide QUAIS adaptadores de
 //  hardware usar e junta tudo. Nenhuma regra de negocio mora aqui — regra de

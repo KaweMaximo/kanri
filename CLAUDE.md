@@ -25,7 +25,11 @@ coisa que impede isso é a allowlist deste firmware.
 
 ### 1. Read-only no barramento OBD2
 
-Somente os modos **`0x01`** (dados do instante) e **`0x09`** (info do veículo).
+Somente os oito modos de **leitura**: `0x01` (dados do instante), `0x02`
+(freeze frame), `0x03`/`0x07`/`0x0A` (códigos de falha gravados, pendentes e
+permanentes), `0x05`/`0x06` (resultados de testes) e `0x09` (info do veículo).
+A lista oficial, com o porquê de cada um, está em
+[docs/SAFETY.md](docs/SAFETY.md).
 
 **Nunca** implemente:
 - Modo `0x04` (limpar códigos de falha)
@@ -50,8 +54,8 @@ Essa é a regra que sustenta todo o resto.
 Se você precisa de `millis()`, de `BluetoothSerial` ou de qualquer coisa do
 Arduino dentro da lógica: **você não precisa.** Você precisa de uma
 **interface** (uma "porta") em `lib/`, com o adaptador real em `src/hal/` e um
-dublê em `test/helpers/`. Já existem quatro exemplos: `IClock`, `ITransport`,
-`IDisplay`, `IConfigStore`.
+dublê em `test/helpers/`. Já existem cinco exemplos: `IClock`, `ITransport`,
+`IDisplay`, `ISevenSeg`, `IConfigStore`.
 
 ### 3. Toda entrada externa é hostil
 
@@ -158,7 +162,8 @@ padrão: eles são a documentação de verdade.
 
 Isso não depende de disciplina — o CI cobra de três formas independentes:
 
-1. **`pio test -e native`** tem de passar (122 casos, com `-Werror`)
+1. **`pio test -e native`** tem de passar (todos os casos, com `-Werror`;
+   a contagem atual fica em [docs/TESTING.md](docs/TESTING.md))
 2. **Cobertura de linhas em `lib/` tem de ser 100%.** Uma linha nova sem teste
    que a execute deixa o CI vermelho.
 3. **PR que mexe em `lib/` sem mexer em `test/` é bloqueado.** Válvula de
@@ -172,7 +177,7 @@ lógica demais: mova a lógica para `lib/`.
 escrever teste neste projeto.**
 
 ```bash
-pio test -e native                          # tudo (122 casos, ~2 s)
+pio test -e native                          # tudo, em segundos
 pio test -e native -f test_safety_guard     # uma suíte
 pio test -e native -v                        # mostra cada asserção
 
@@ -213,10 +218,9 @@ void test_modo_04_e_bloqueado(void) { ... }
 
 // Invariante: prova TODOS os casos. Não pode ser enganada por
 // um exemplo esquecido.
-void test_todos_os_outros_254_modos_sao_bloqueados(void) {
+void test_so_os_modos_de_leitura_passam_dos_256(void) {
   for (int mode = 0; mode <= 0xFF; ++mode) {
-    if (mode == 0x01 || mode == 0x09) continue;
-    // ... exige bloqueio
+    // ... exige bloqueio para tudo que não está na lista de leitura
   }
 }
 ```
@@ -360,5 +364,8 @@ Commits. **Merge só com os seis verdes.**
   comportamento correto. Ver [docs/TESTING.md](docs/TESTING.md).
 - **Nunca entregue mudança de código sem entrada no CHANGELOG.** O CI também
   barra. Kawe pediu isso explicitamente: "é importante sempre ter".
-- **Estado atual:** v0.1.0, fundação pronta e testada; Bluetooth, leitura de
-  PIDs e display ainda não existem. Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Estado atual:** o firmware já lê o carro de verdade (Bluetooth com o
+  ELM327, PIDs, códigos de falha, mostrador MAX7219, modo laboratório com
+  emulador). A última versão publicada ainda é a v0.1.0; o resto está em
+  `[Não lançado]` no CHANGELOG. O que falta está em
+  [docs/ROADMAP.md](docs/ROADMAP.md).

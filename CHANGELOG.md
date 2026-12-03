@@ -8,6 +8,22 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 ## [Não lançado]
 
 ### Modificado
+- **A documentação voltou a dizer a verdade sobre o projeto.** README,
+  CLAUDE.md, ROADMAP e os guias de teste ainda descreviam a v0.1.0: "sem
+  Bluetooth", "só os modos 01 e 09", "122 testes". Agora:
+  - os oito modos de **leitura** permitidos aparecem certos em todo lugar,
+    inclusive na checklist de segurança do PR;
+  - o README lista o que já funciona no carro (Bluetooth, PIDs, códigos de
+    falha, mostrador, modo laboratório, emulador) e o que ainda falta;
+  - o ROADMAP marca como feito o que foi conferido no código, e aponta a
+    issue #50 para os próximos passos de velocidade;
+  - a contagem exata de testes (523 em 21 suítes) mora **só** em
+    `docs/TESTING.md`; os outros documentos apontam para lá, para o número
+    não envelhecer de novo em sete lugares;
+  - `src/hal/README.md` e o cabeçalho do `main.cpp` descrevem os adaptadores
+    de hoje, não o esqueleto da v0.1.
+  A versão no `version.h` continua `0.1.0`: fechar a próxima versão é uma
+  decisão de release à parte.
 - **A rotação é lida 8× mais vezes, e o visor sobe em rampa em vez de
   pular.** Na captura real, o firmware lia ~3,9 PIDs/s e só relia a rotação a
   cada ~1,3 s. Numa acelerada, o visor saltava de um número para outro. Três

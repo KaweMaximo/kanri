@@ -6,40 +6,44 @@ adaptador ELM327 Bluetooth e mostra num display.
 *Kanri* (管理) significa "gestão", "monitoramento" em japonês.
 
 > ### ⚠️ Somente leitura. Sem exceção.
-> Este firmware **nunca** escreve na ECU do veículo. Só os modos OBD2 de
-> leitura (`0x01` e `0x09`) são permitidos, e essa regra é imposta por código
-> com testes que rodam em todo Pull Request — não é só uma promessa no README.
+> Este firmware **nunca** escreve na ECU do veículo. Só os oito modos OBD2 de
+> **leitura** são permitidos (`01`, `02`, `03`, `05`, `06`, `07`, `09`, `0A`),
+> e essa regra é imposta por código com testes que rodam em todo Pull Request:
+> não é só uma promessa no README. Limpar códigos (`04`), comandar atuadores
+> (`08`) e o `ATSH` ficam de fora, sempre.
 > Leia **[docs/SAFETY.md](docs/SAFETY.md)** antes de contribuir.
 
 | | |
 |---|---|
-| **Versão** | 0.1.0 — fundação (sem features de telemetria ainda) |
+| **Versão** | 0.1.0 publicada; o que veio depois está em `[Não lançado]` no [CHANGELOG](CHANGELOG.md) |
 | **Veículo alvo** | Mitsubishi Lancer 2.0 2014, motor 4B11 |
 | **Adaptador** | ELM327 Placa Dupla VS1.5 (PIC18F25K80), Bluetooth Classic |
 | **Placa** | ESP32 **clássico** (WROOM-32 / DevKit v1) — [não serve S3/C3](docs/HARDWARE.md#placa-tem-que-ser-esp32-clássico) |
 | **Framework** | Arduino sobre ESP-IDF, via PlatformIO |
-| **Testes** | 122 casos no PC em ~2 s, **100% de cobertura de linhas** em `lib/` |
+| **Testes** | centenas de casos no PC em segundos, **100% de cobertura de linhas** em `lib/` (números em [TESTING.md](docs/TESTING.md)) |
 
 ---
 
 ## Estado atual: o que existe e o que não existe
 
-A v0.1.0 é **fundação**, de propósito. Não tem telemetria funcionando.
+O Kanri **já lê o carro**. Em 02/12/2026, a primeira captura real com o Lancer
+registrou a partida a frio inteira (25 → 84 °C, marcha lenta de 1.570 → 955
+rpm), sem nenhuma queda de ligação.
 
-| ✅ Pronto e testado | ⏳ Esqueleto (v0.2+) |
+| ✅ Funcionando e testado | ⏳ Ainda não |
 |---|---|
-| Portão read-only (allowlist de modos, PIDs e comandos AT) | Bluetooth Classic SPP |
-| Parser ELM327 com sanitização completa | Sequência AT de inicialização |
-| Máquina de estados com fail-safe verificado | Leitura de PIDs de verdade |
-| Backoff exponencial | Conversão para unidades de engenharia |
-| Validação de configuração | Persistência real na flash (NVS) |
-| Watchdog armado | Display físico |
-| CI com build + testes | |
-
-O firmware da v0.1 **roda**: ele inicializa, tenta conectar, falha (o
-transporte é um placeholder), degrada, mostra o erro no monitor serial e
-retenta com backoff. Isso é intencional — exercita o caminho fail-safe
-completo no hardware antes de existir uma linha de Bluetooth.
+| Bluetooth Classic com o ELM327: por nome ou direto pelo MAC, com PIN | VIN e calibração (modo `09`) |
+| Sequência AT, leitura de PIDs e conversão para unidades | Monitores de prontidão (PID `01`) |
+| Descoberta dos PIDs que a ECU suporta (`0100`/`0120`/`0140`) | Mais PIDs no rodízio (STFT/LTFT, sonda lambda) |
+| **Rodízio com prioridade**: rotação relida a cada ~160 ms | Leitura ainda mais rápida: ver a issue #50 |
+| Códigos de falha gravados, pendentes e permanentes (`03`/`07`/`0A`) | *Deep sleep* para não drenar a bateria |
+| Portão read-only (allowlist de modos, PIDs e comandos AT) | Placa e caixa definitivas |
+| Mostrador de 7 segmentos (MAX7219) com **rampa** entre leituras | |
+| Barra de LEDs, potenciômetro e sensor de luz com brilho automático | |
+| Configuração gravada na flash (NVS), validada ao ler | |
+| Máquina de estados com fail-safe, backoff e watchdog | |
+| **Modo laboratório**: o PC no lugar do carro, com o emulador | |
+| Kanri Console: painel web local (Linux e Windows) | |
 
 ---
 
@@ -53,7 +57,7 @@ graph LR
     ESP["ESP32-WROOM-32"]
     DISP["Display"]
 
-    CAR <-->|"somente leitura<br/>modos 01 e 09"| OBD
+    CAR <-->|"somente leitura<br/>8 modos de leitura"| OBD
     OBD <--> ELM
     ELM <-->|"SPP / texto ASCII"| ESP
     ESP --> DISP
@@ -148,7 +152,9 @@ Sem `sudo`, ou para outras opções, veja
 pio test -e native
 ```
 
-Isso compila a lógica pura com o `g++` do seu PC e roda 122 testes em ~2 s.
+Isso compila a lógica pura com o `g++` do seu PC e roda todos os testes em
+segundos. No Windows, isso exige um `g++` (MinGW); sem ele, o CI roda os
+testes em todo PR.
 **Rode isso antes de qualquer commit.**
 
 > **Política do projeto: código novo em `lib/` chega com teste.** Não é
@@ -207,10 +213,10 @@ kanri/
 ├── CLAUDE.md               # convenções do projeto (leia se for contribuir)
 │
 ├── lib/                    # LÓGICA PURA — sem Arduino.h, testável no PC
-│   ├── kanri_core/         # máquina de estados, backoff, telemetria, IClock
-│   ├── kanri_obd/          # parser ELM327, portão read-only, catálogo de PIDs
-│   ├── kanri_config/       # settings, validação, IConfigStore
-│   └── kanri_display/      # view model, IDisplay
+│   ├── kanri_core/         # máquina de estados, backoff, telemetria, LED, botão
+│   ├── kanri_obd/          # ELM327, portão read-only, PIDs, DTC, rodízio, laboratório
+│   ├── kanri_config/       # settings, validação, console de comandos
+│   └── kanri_display/      # 7 segmentos, MAX7219, brilho, suavização
 │
 ├── src/                    # FIRMWARE — aqui pode Arduino.h
 │   ├── main.cpp            # a cola: escolhe adaptadores e junta tudo
@@ -218,11 +224,12 @@ kanri/
 │
 ├── test/                   # TESTES — rodam no PC
 │   ├── helpers/            # dublês (FakeClock, FakeTransport, …)
-│   └── test_*/             # 6 suítes, 125 casos
+│   └── test_*/             # uma suíte por módulo (contagem em docs/TESTING.md)
 │
 ├── start.sh / start.ps1    # sobe o painel de desenvolvimento (Linux / Windows)
 ├── tools/
-│   └── kanri-console/      # painel web local (estado, logs, gravar, reiniciar)
+│   ├── kanri-console/      # painel web local (estado, logs, gravar, laboratório)
+│   └── kanri-emulador/     # o PC no lugar do ELM327 + ECU, para o laboratório
 │
 └── docs/
     ├── SAFETY.md           # ⚠️ requisitos de segurança — leia primeiro

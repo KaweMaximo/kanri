@@ -21,7 +21,7 @@ apareceria na estrada.
 graph TD
     subgraph FW["Firmware — src/ (conhece hardware)"]
         MAIN["main.cpp<br/><i>a cola: escolhe os adaptadores</i>"]
-        HAL["src/hal/<br/><i>ArduinoClock, SerialDisplay,<br/>NullTransport, NvsConfigStore</i>"]
+        HAL["src/hal/<br/><i>ArduinoClock, BtSerialTransport,<br/>Max7219Display, SerialDisplay,<br/>NvsConfigStore, GpioLed</i>"]
     end
 
     subgraph LOGIC["Lógica — lib/ (código puro, testável no PC)"]
@@ -109,7 +109,7 @@ Depende de `kanri_core` (só para `IClock`).
 | `elm327_parser.h/.cpp` | Sanitização e parsing das respostas — a fronteira de confiança |
 | `obd_pid.h/.cpp` | Catálogo fechado de PIDs para o 4B11 |
 | `i_transport.h` | Porta de transporte de bytes |
-| `obd_client.h/.cpp` | Cliente OBD (esqueleto; real na v0.2) |
+| `obd_client.h/.cpp` | Cliente OBD: inicializa o ELM327, lê PIDs, tensão e códigos de falha |
 
 ### `kanri_config` — a memória
 
