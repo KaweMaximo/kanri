@@ -88,7 +88,19 @@ class ObdClient {
   DtcList read_dtcs(DtcKind kind);
 
   /// O status da ultima chamada a read_dtcs().
+  ///
+  /// "NO DATA" conta como Ok: a ECU respondeu, e o que ela disse foi "nao ha
+  /// codigos deste tipo". So e diferente de Ok o que de fato impediu a
+  /// leitura (sem conexao, adaptador mudo, resposta corrompida).
   ParseStatus last_dtc_status() const { return last_dtc_status_; }
+
+  /// A ultima leitura de DTC foi respondida com "NO DATA"?
+  ///
+  /// Para o log poder ser honesto: algumas ECUs dizem NO DATA em vez de uma
+  /// lista vazia, e outras dizem NO DATA porque nao implementam o modo (o
+  /// 0x0A e o caso comum). Nos dois casos nao ha codigo a mostrar, mas vale
+  /// registrar de onde veio o "nenhum".
+  bool last_dtc_no_data() const { return last_dtc_no_data_; }
 
   /// Le a tensao medida pelo proprio adaptador (comando ATRV).
   /// Nao envolve a ECU: e o ELM327 medindo o pino 16 do conector.
@@ -140,6 +152,7 @@ class ObdClient {
   bool primeira_leitura_ = true;
   AuditSink audit_ = nullptr;
   ParseStatus last_dtc_status_ = ParseStatus::Empty;
+  bool last_dtc_no_data_ = false;
 };
 
 }  // namespace kanri::obd

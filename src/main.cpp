@@ -611,7 +611,11 @@ void ler_e_mostrar_dtcs() {
       continue;
     }
     if (lista.count == 0) {
-      Serial.printf("[dtc] %s: nenhum\n", rotulo);
+      // "nenhum" vem SEMPRE primeiro: o painel reconhece a linha por ele. O
+      // complemento so diz de onde veio — NO DATA pode ser "nao ha" ou "nao
+      // implemento este modo", e as duas coisas dao no mesmo: nada a mostrar.
+      Serial.printf("[dtc] %s: nenhum%s\n", rotulo,
+                    g_obd.last_dtc_no_data() ? " (a ECU respondeu NO DATA)" : "");
       continue;
     }
     for (std::uint8_t i = 0; i < lista.count; ++i) {

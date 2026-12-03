@@ -408,6 +408,47 @@ void test_sem_codigos_e_diferente_de_falha_na_leitura(void) {
   }
 }
 
+// O CASO REAL de 02/12/2026: o Lancer responde "NO DATA" ao modo 0x0A. E a
+// ECU dizendo "nao ha codigos permanentes" (ou "nao implemento"), nao uma
+// falha de leitura. Antes, o status ficava NoData e a resposta contava como
+// rejeitada: o firmware imprimia "nao consegui ler" e o painel mostrava
+// "Incompleto" com a ECU tendo respondido.
+void test_dtc_no_data_e_nenhum_codigo_e_nao_e_rejeicao(void) {
+  Elm h;  // nenhum on_mode(0x0A): a ECU falsa responde NO DATA
+  const std::uint32_t rejeitadas_antes = h.client.rejected_count();
+  h.elm.clear_written();
+
+  const auto l = h.client.read_dtcs(kanri::obd::DtcKind::Permanent);
+
+  TEST_ASSERT_EQUAL_UINT8(0, l.count);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(ParseStatus::Ok),
+                        static_cast<int>(h.client.last_dtc_status()));
+  TEST_ASSERT_TRUE(h.client.last_dtc_no_data());
+  TEST_ASSERT_EQUAL_UINT32(rejeitadas_antes, h.client.rejected_count());
+  TEST_ASSERT_EQUAL_INT(1, h.elm.command_count());  // sem retentativa inutil
+}
+
+// O sinal de NO DATA vale so para a leitura que o recebeu: uma lista vazia
+// de verdade ("43 00") e uma falha de verdade (adaptador mudo) nao o herdam.
+void test_dtc_sinal_de_no_data_nao_vaza_para_a_proxima_leitura(void) {
+  Elm h;
+  h.elm.on_mode(0x03, "43 00");
+  h.client.read_dtcs(kanri::obd::DtcKind::Permanent);  // NO DATA
+  TEST_ASSERT_TRUE(h.client.last_dtc_no_data());
+
+  h.client.read_dtcs(kanri::obd::DtcKind::Stored);     // lista vazia legitima
+  TEST_ASSERT_FALSE(h.client.last_dtc_no_data());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(ParseStatus::Ok),
+                        static_cast<int>(h.client.last_dtc_status()));
+
+  h.client.read_dtcs(kanri::obd::DtcKind::Permanent);  // NO DATA de novo
+  h.elm.mute_next(5);
+  h.client.read_dtcs(kanri::obd::DtcKind::Stored);     // falha de verdade
+  TEST_ASSERT_FALSE(h.client.last_dtc_no_data());
+  TEST_ASSERT_NOT_EQUAL_INT(static_cast<int>(ParseStatus::Ok),
+                            static_cast<int>(h.client.last_dtc_status()));
+}
+
 // A allowlist vale aqui tambem: o Modo 04 (limpar) nunca sai.
 void test_leitura_de_dtc_nao_abre_caminho_para_limpar(void) {
   Elm h;
@@ -642,6 +683,8 @@ int main() {
   RUN_TEST(test_modo_de_dtc_e_pedido_sem_pid);
   RUN_TEST(test_le_os_tres_tipos_de_codigo);
   RUN_TEST(test_sem_codigos_e_diferente_de_falha_na_leitura);
+  RUN_TEST(test_dtc_no_data_e_nenhum_codigo_e_nao_e_rejeicao);
+  RUN_TEST(test_dtc_sinal_de_no_data_nao_vaza_para_a_proxima_leitura);
   RUN_TEST(test_leitura_de_dtc_nao_abre_caminho_para_limpar);
   RUN_TEST(test_dtc_sem_conexao_e_com_falha_de_escrita);
   RUN_TEST(test_dtc_corrompido_gera_retentativa);
