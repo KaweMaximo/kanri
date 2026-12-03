@@ -216,6 +216,7 @@ ParsedFrame ObdClient::read_pid(std::uint8_t mode, std::uint8_t pid) {
 DtcList ObdClient::read_dtcs(DtcKind kind) {
   DtcList vazia;
   const std::uint8_t modo = mode_for(kind);
+  last_dtc_no_data_ = false;
 
   // SEGURANCA: a mesma porta de sempre. Modos de DTC nao levam PID, e
   // check_obd_request sabe disso.
@@ -267,11 +268,21 @@ DtcList ObdClient::read_dtcs(DtcKind kind) {
       return parse_dtc_response(frame, kind);
     }
 
-    ++rejected_;
+    // "NO DATA" aqui e resposta legitima: a ECU esta dizendo que NAO HA
+    // codigos (ou que nao implementa o modo, o caso comum do 0x0A). Nao e
+    // falha, nem resposta rejeitada, e insistir nao mudaria nada.
+    //
+    // Antes, o status ficava NoData e a resposta contava como rejeitada: o
+    // firmware imprimia "nao consegui ler" e o painel mostrava "Incompleto",
+    // quando a ECU tinha respondido. Visto na primeira captura real.
+    if (frame.status == ParseStatus::NoData) {
+      ++ok_;
+      last_dtc_status_ = ParseStatus::Ok;
+      last_dtc_no_data_ = true;
+      return vazia;
+    }
 
-    // "NO DATA" aqui e resposta legitima e boa: a ECU esta dizendo que NAO HA
-    // codigos. Nao e falha, e insistir nao mudaria nada.
-    if (frame.status == ParseStatus::NoData) return vazia;
+    ++rejected_;
     if (!is_transient(frame.status)) return vazia;
   }
   return vazia;

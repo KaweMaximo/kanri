@@ -7,6 +7,22 @@ Versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+- **"NO DATA" na leitura de códigos de falha não é mais tratado como falha.**
+  Na primeira captura real (02/12/2026), o Lancer respondeu `NO DATA` ao modo
+  `0A` (permanentes): é a ECU dizendo que não há códigos desse tipo, ou que
+  não implementa o modo. A biblioteca já tratava isso como "nenhum código",
+  mas deixava o status em `NoData` e contava a resposta como **rejeitada**.
+  Com isso, o firmware imprimia "não consegui ler", o painel mostrava
+  "Incompleto" em âmbar, e a contagem de rejeitadas subia, tudo com a ECU
+  tendo respondido.
+
+  Agora a resposta conta como leitura boa, e o log diz de onde veio o
+  "nenhum": `[dtc] permanente: nenhum (a ECU respondeu NO DATA)`. Falhas de
+  verdade (sem conexão, adaptador mudo, resposta corrompida) continuam
+  aparecendo como falha. O painel reconhece o "nenhum" com complemento, sem
+  confundi-lo com um código.
+
 ### Modificado
 - **Kanri Console redesenhado.** Tema escuro de instrumento automotivo, com
   identidade própria do Kanri e cor só com significado (verde operando, âmbar
