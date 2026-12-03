@@ -499,12 +499,33 @@ function tendencia(serie) {
   return d > 0 ? 'subindo' : 'descendo';
 }
 
-function linhaSerie(serie, larg, alt, janelaS) {
+// Altura MINIMA da escala de cada grandeza, na unidade dela.
+//
+// Sem isto, o grafico se ajusta ao minimo e ao maximo do que desenha: a
+// marcha lenta oscilando entre 945 e 965 rpm ocupava a altura toda e parecia
+// um motor falhando. Medido no carro (02/12/2026): ±8 rpm, ±0,1 V, e a
+// borboleta alternando entre dois degraus de 0,39%. Com a faixa minima, isso
+// aparece como a linha quase reta que e — e uma acelerada de verdade, que
+// passa da faixa, continua ocupando o grafico inteiro.
+//
+// E a mesma ideia do `span` da suavizacao do display (smoothing.h): o que e
+// "variacao grande" depende da grandeza.
+const FAIXA_MINIMA = {'0C': 1000, '05': 20, '42': 2, '11': 20, '0D': 20, '04': 20, '0B': 20, '0F': 20, '10': 10, '2F': 20, '46': 20};
+
+function linhaSerie(serie, larg, alt, janelaS, faixaMin = 0) {
   const agora = T.agora || Date.now() / 1000;
   const pts = janelaS ? serie.filter(p => agora - p[0] <= janelaS) : serie;
   if (pts.length < 2) return null;
   const vs = pts.map(p => p[1]);
   let min = Math.min(...vs), max = Math.max(...vs);
+  if (max - min < faixaMin) {
+    // Centraliza a linha numa faixa do tamanho minimo. Se isso jogaria o
+    // piso abaixo de zero numa grandeza que nunca e negativa (rotacao,
+    // velocidade), apoia a faixa no zero em vez de inventar valores negativos.
+    const centro = (max + min) / 2;
+    min = centro - faixaMin / 2; max = centro + faixaMin / 2;
+    if (min < 0 && Math.min(...vs) >= 0) { max -= min; min = 0; }
+  }
   if (max - min < 1e-9) { min -= 1; max += 1; }
   const pad = (max - min) * .12; min -= pad; max += pad;
   const x0 = janelaS ? agora - janelaS : pts[0][0], x1 = janelaS ? agora : pts[pts.length - 1][0];
@@ -553,7 +574,7 @@ function desenharDashboard() {
     : velho ? `sem leitura há ${durac(agora - rpm.t)}` : '';
   $('heroi').classList.toggle('lab', lab);
   const cor = lab ? '#bc8cff' : '#7cc4ff';
-  const c = rpm ? linhaSerie(rpm.serie, 800, 220, 60) : null;
+  const c = rpm ? linhaSerie(rpm.serie, 800, 220, 60, FAIXA_MINIMA['0C']) : null;
   $('curva').innerHTML = '<line x1="0" y1="55" x2="800" y2="55" stroke="#1c2631"/><line x1="0" y1="110" x2="800" y2="110" stroke="#1c2631"/><line x1="0" y1="165" x2="800" y2="165" stroke="#1c2631"/>' +
     (c ? `<path d="${c.area}" fill="${cor}" opacity=".10"/><path d="${c.linha}" fill="none" stroke="${cor}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : '');
 
@@ -572,7 +593,7 @@ function desenharDashboard() {
   const ms = (T.medidas || []).filter(m => m.pid !== '0C');
   $('medidas').innerHTML = ms.length ? ms.map(m => {
     const old = agora - m.t > IDADE_MAX_S;
-    const s = linhaSerie(m.serie, 200, 40);
+    const s = linhaSerie(m.serie, 200, 40, 0, FAIXA_MINIMA[m.pid] || 0);
     const tend = old ? `sem leitura há ${durac(agora - m.t)}` : tendencia(m.serie);
     return `<div class="card medida">
       <div style="display:flex;align-items:center;justify-content:space-between"><span class="rot" style="display:inline-flex;align-items:center;gap:8px">${icone(ICONE_PID[m.pid] || 'activity', 'color:var(--azul)')}${esc(m.nome)}</span><span class="chip-pid">PID ${esc(m.pid)}</span></div>
